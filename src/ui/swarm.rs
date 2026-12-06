@@ -1,7 +1,10 @@
 //! Вкладка «Улей и Рой»: сетка сотов 5x10, инкубатор яиц, ивент-пчёлы, лакомства,
 //! живая статистика + разбивка множителей пыльцы и полный инспектор выбранной пчелы.
 
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::UiTransform;
+use bevy::ui_widgets::Button as UiButton;
 use roymed_core::catalog::{GameCatalog, JellyKind};
 use roymed_core::i18n::{
     bee_ability_desc, bee_ability_name, bee_color_label, bee_description, bee_flight_style,
@@ -27,8 +30,8 @@ use crate::theme::{parse_theme_color_or, THEME};
 use super::common::{
     bee_color_ui, now_epoch_ms, pollen_color_ui, rarity_card_bg, rarity_color,
     spawn_ability_token_chips, spawn_action_button, spawn_badge, spawn_bee_portrait,
-    spawn_key_stat_tile, spawn_label, spawn_label_shadowed, spawn_progress_bar, BtnVariant,
-    UiPalette,
+    spawn_egg_icon, spawn_key_stat_tile, spawn_label, spawn_label_shadowed, spawn_progress_bar,
+    spawn_resource_pip_icon, BtnVariant, ButtonBaseBg, UiPalette,
 };
 use super::{BeeIndexFilter, UiAction, UiState, WorkshopTab};
 
@@ -292,7 +295,45 @@ pub fn spawn_swarm_tab(
                             } else {
                                 BtnVariant::Ghost
                             };
-                            spawn_action_button(grid, action, label, variant, 11.0, 8.0, 6.0);
+                            let (bg, border, fg) = variant.colors();
+                            if let Some(sp) = catalog.bee_species.get(&bee.species_id) {
+                                grid.spawn((
+                                    UiButton,
+                                    Hovered::default(),
+                                    ButtonBaseBg(bg),
+                                    UiTransform::default(),
+                                    action,
+                                    Node {
+                                        padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
+                                        column_gap: Val::Px(5.0),
+                                        border: UiRect::new(
+                                            Val::Px(2.0),
+                                            Val::Px(2.0),
+                                            Val::Px(2.0),
+                                            Val::Px(4.0),
+                                        ),
+                                        border_radius: BorderRadius::all(Val::Px(
+                                            THEME.ui_design.radius_md,
+                                        )),
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
+                                        ..default()
+                                    },
+                                    BackgroundColor(bg),
+                                    BorderColor::all(border),
+                                ))
+                                .with_children(|cell| {
+                                    spawn_bee_portrait(
+                                        cell,
+                                        sp,
+                                        bee.gifted.unwrap_or(false),
+                                        24.0,
+                                    );
+                                    spawn_label(cell, label, 11.0, fg);
+                                });
+                            } else {
+                                spawn_action_button(grid, action, label, variant, 11.0, 8.0, 6.0);
+                            }
                         } else if ui.swap_source_uid.is_some() {
                             spawn_action_button(
                                 grid,
@@ -780,36 +821,75 @@ pub fn spawn_swarm_tab(
                         BorderColor::all(UiPalette::BORDER_WOOD),
                     ))
                     .with_children(|row| {
+                        let egg_accent =
+                            parse_theme_color_or(&egg.accent_color, UiPalette::ACCENT_GOLD);
+                        let egg_primary = if is_basic {
+                            THEME.ui.cream_text
+                        } else {
+                            egg_accent
+                        };
+                        let egg_stripe = if is_basic {
+                            egg_accent
+                        } else {
+                            UiPalette::ACCENT_GOLD
+                        };
                         row.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
-                            max_width: Val::Px(390.0),
+                            column_gap: Val::Px(8.0),
+                            align_items: AlignItems::Center,
+                            max_width: Val::Px(420.0),
                             ..default()
                         })
-                        .with_children(|info| {
-                            spawn_label(
-                                info,
-                                match lang {
-                                    AppLanguage::Ru => format!(
-                                        "{} (В наличии: {})",
-                                        egg_name(catalog, egg.id, lang),
-                                        inv_count
-                                    ),
-                                    AppLanguage::En => format!(
-                                        "{} (Owned: {})",
-                                        egg_name(catalog, egg.id, lang),
-                                        inv_count
-                                    ),
+                        .with_children(|left| {
+                            left.spawn((
+                                Node {
+                                    width: Val::Px(34.0),
+                                    height: Val::Px(34.0),
+                                    flex_shrink: 0.0,
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    border: UiRect::all(Val::Px(1.5)),
+                                    border_radius: BorderRadius::all(Val::Px(
+                                        THEME.ui_design.radius_sm,
+                                    )),
+                                    ..default()
                                 },
-                                THEME.ui_design.font_sm,
-                                parse_theme_color_or(&egg.accent_color, UiPalette::ACCENT_GOLD),
-                            );
-                            spawn_label(
-                                info,
-                                egg_description(catalog, egg.id, lang),
-                                THEME.ui_design.font_xs,
-                                UiPalette::TEXT_MUTED,
-                            );
+                                BackgroundColor(UiPalette::PANEL_HEADER),
+                                BorderColor::all(egg_accent),
+                            ))
+                            .with_children(|ef| {
+                                spawn_egg_icon(ef, 24.0, egg_primary, egg_stripe);
+                            });
+                            left.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(2.0),
+                                flex_shrink: 1.0,
+                                ..default()
+                            })
+                            .with_children(|info| {
+                                spawn_label(
+                                    info,
+                                    match lang {
+                                        AppLanguage::Ru => format!(
+                                            "{} (В наличии: {})",
+                                            egg_name(catalog, egg.id, lang),
+                                            inv_count
+                                        ),
+                                        AppLanguage::En => format!(
+                                            "{} (Owned: {})",
+                                            egg_name(catalog, egg.id, lang),
+                                            inv_count
+                                        ),
+                                    },
+                                    THEME.ui_design.font_sm,
+                                    egg_accent,
+                                );
+                                spawn_label(
+                                    info,
+                                    egg_description(catalog, egg.id, lang),
+                                    THEME.ui_design.font_xs,
+                                    UiPalette::TEXT_MUTED,
+                                );
+                            });
                         });
                         row.spawn(Node {
                             column_gap: Val::Px(6.0),
@@ -910,40 +990,58 @@ pub fn spawn_swarm_tab(
                     ))
                     .with_children(|row| {
                         row.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
-                            max_width: Val::Px(410.0),
+                            column_gap: Val::Px(10.0),
+                            align_items: AlignItems::Center,
+                            max_width: Val::Px(460.0),
                             ..default()
                         })
-                        .with_children(|info| {
-                            spawn_label(
-                                info,
-                                format!(
-                                    "{} ({})",
-                                    bee_name(catalog, sp.id, lang),
-                                    bee_ability_name(catalog, sp.id, lang)
-                                ),
-                                12.5,
-                                parse_theme_color_or(&sp.accent_color, UiPalette::ACCENT_MYTHIC),
-                            );
-                            spawn_ability_token_chips(info, catalog, &sp.token_pool, false, lang);
-                            spawn_label(
-                                info,
-                                match lang {
-                                    AppLanguage::Ru => format!(
-                                        "{} | Совет: {}",
-                                        bee_gifted_bonus_desc(catalog, sp.id, lang),
-                                        event_bee_offer_hint(catalog, sp.id, lang)
+                        .with_children(|left| {
+                            spawn_bee_portrait(left, sp, false, 44.0);
+                            left.spawn(Node {
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(2.0),
+                                flex_shrink: 1.0,
+                                ..default()
+                            })
+                            .with_children(|info| {
+                                spawn_label(
+                                    info,
+                                    format!(
+                                        "{} ({})",
+                                        bee_name(catalog, sp.id, lang),
+                                        bee_ability_name(catalog, sp.id, lang)
                                     ),
-                                    AppLanguage::En => format!(
-                                        "{} | Hint: {}",
-                                        bee_gifted_bonus_desc(catalog, sp.id, lang),
-                                        event_bee_offer_hint(catalog, sp.id, lang)
+                                    12.5,
+                                    parse_theme_color_or(
+                                        &sp.accent_color,
+                                        UiPalette::ACCENT_MYTHIC,
                                     ),
-                                },
-                                11.0,
-                                UiPalette::TEXT_MUTED,
-                            );
+                                );
+                                spawn_ability_token_chips(
+                                    info,
+                                    catalog,
+                                    &sp.token_pool,
+                                    false,
+                                    lang,
+                                );
+                                spawn_label(
+                                    info,
+                                    match lang {
+                                        AppLanguage::Ru => format!(
+                                            "{} | Совет: {}",
+                                            bee_gifted_bonus_desc(catalog, sp.id, lang),
+                                            event_bee_offer_hint(catalog, sp.id, lang)
+                                        ),
+                                        AppLanguage::En => format!(
+                                            "{} | Hint: {}",
+                                            bee_gifted_bonus_desc(catalog, sp.id, lang),
+                                            event_bee_offer_hint(catalog, sp.id, lang)
+                                        ),
+                                    },
+                                    11.0,
+                                    UiPalette::TEXT_MUTED,
+                                );
+                            });
                         });
                         if in_hive {
                             spawn_badge(
@@ -1042,21 +1140,31 @@ pub fn spawn_swarm_tab(
             let star_cnt = get_item_count(catalog, save, ItemId::StarTreat);
             let qty = ui.custom_treat_amount;
             let custom_cost = (qty as f64) * catalog.constants.treat_cost_honey;
-            spawn_label(
-                treats_card,
-                match lang {
-                    AppLanguage::Ru => format!(
-                        "Лавка лакомств (Лакомства: {treats_cnt} | Звёздные: {star_cnt} | {} мёда / шт.)",
-                        format_num_ui(catalog.constants.treat_cost_honey, lang)
-                    ),
-                    AppLanguage::En => format!(
-                        "Treats Shop (Treats: {treats_cnt} | Star Treats: {star_cnt} | {} H / Treat)",
-                        format_num_ui(catalog.constants.treat_cost_honey, lang)
-                    ),
-                },
-                13.5,
-                UiPalette::ACCENT_GOLD,
-            );
+            treats_card
+                .spawn(Node {
+                    column_gap: Val::Px(7.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    spawn_resource_pip_icon(hdr, 20.0, ItemId::Treat, UiPalette::ACCENT_GOLD);
+                    spawn_resource_pip_icon(hdr, 20.0, ItemId::StarTreat, UiPalette::ACCENT_GOLD);
+                    spawn_label(
+                        hdr,
+                        match lang {
+                            AppLanguage::Ru => format!(
+                                "Лавка лакомств (Лакомства: {treats_cnt} | Звёздные: {star_cnt} | {} мёда / шт.)",
+                                format_num_ui(catalog.constants.treat_cost_honey, lang)
+                            ),
+                            AppLanguage::En => format!(
+                                "Treats Shop (Treats: {treats_cnt} | Star Treats: {star_cnt} | {} H / Treat)",
+                                format_num_ui(catalog.constants.treat_cost_honey, lang)
+                            ),
+                        },
+                        13.5,
+                        UiPalette::ACCENT_GOLD,
+                    );
+                });
             treats_card
                 .spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
@@ -1596,6 +1704,12 @@ fn spawn_bee_inspector_card(
                     ..default()
                 })
                 .with_children(|jelly_row| {
+                    spawn_resource_pip_icon(
+                        jelly_row,
+                        20.0,
+                        ItemId::RoyalJelly,
+                        UiPalette::ACCENT_BLUE,
+                    );
                     spawn_action_button(
                         jelly_row,
                         UiAction::TransformBeeJelly(bee.uid.clone(), JellyKind::RoyalJelly),
@@ -1608,6 +1722,12 @@ fn spawn_bee_inspector_card(
                         11.0,
                         8.0,
                         5.0,
+                    );
+                    spawn_resource_pip_icon(
+                        jelly_row,
+                        20.0,
+                        ItemId::StarJelly,
+                        UiPalette::ACCENT_GOLD,
                     );
                     spawn_action_button(
                         jelly_row,

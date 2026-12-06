@@ -10,9 +10,11 @@ use roymed_core::i18n::{
     boots_name, guard_name, mask_name, pick, robo_upgrade_description, robo_upgrade_name,
     sprinkler_name, tool_name, tool_passive_desc, tool_shape_label,
 };
-use roymed_core::logic::{get_tab_badge_counts, resolve_equipped_guards};
+use roymed_core::logic::{
+    get_tab_badge_counts, hotbar_assignable_to_item_id, resolve_equipped_guards,
+};
 use roymed_core::types::{
-    AppLanguage, EquipmentBonuses, GameSaveState, HudSnapshot, RoboRunPhase,
+    AppLanguage, EquipmentBonuses, GameSaveState, HudSnapshot, ItemId, RoboRunPhase,
 };
 
 use crate::audio::SoundEngineState;
@@ -22,8 +24,10 @@ use crate::i18n::{
 use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
-    amulet_short_glyph, format_amulet_bonus_lines, spawn_action_button, spawn_badge, spawn_label,
-    spawn_label_shadowed, spawn_progress_bar, BtnVariant, ButtonBaseBg, UiPalette,
+    dominant_color_ui, format_amulet_bonus_lines, spawn_action_button, spawn_badge,
+    spawn_gear_icon, spawn_honey_drop_icon, spawn_icon_action_button, spawn_label,
+    spawn_label_shadowed, spawn_pollen_flower_icon, spawn_progress_bar, spawn_rank_crest_icon,
+    spawn_resource_pip_icon, spawn_ticket_icon, BtnVariant, ButtonBaseBg, GearIconKind, UiPalette,
 };
 use super::{UiAction, UiState, WorkshopTab};
 
@@ -73,11 +77,12 @@ fn append_gear_bonus_lines(
 
 fn spawn_bottom_right_icon_tile(
     parent: &mut ChildSpawnerCommands,
-    glyph: &str,
+    kind: GearIconKind,
+    primary: Color,
+    accent: Color,
     sub_tag: Option<&str>,
     bg: Color,
     border: Color,
-    fg: Color,
     tooltip: HudHoverTooltip,
 ) {
     parent
@@ -86,11 +91,12 @@ fn spawn_bottom_right_icon_tile(
             tooltip,
             Node {
                 min_width: Val::Px(42.0),
-                height: Val::Px(42.0),
-                padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
+                height: Val::Px(44.0),
+                padding: UiRect::axes(Val::Px(6.0), Val::Px(3.0)),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                row_gap: Val::Px(1.0),
                 border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
@@ -99,7 +105,8 @@ fn spawn_bottom_right_icon_tile(
             BorderColor::all(border),
         ))
         .with_children(|tile| {
-            spawn_label(tile, glyph, THEME.ui_design.font_sm, fg);
+            let icon_sz = if sub_tag.is_some() { 19.0 } else { 24.0 };
+            spawn_gear_icon(tile, icon_sz, kind, primary, accent);
             if let Some(sub) = sub_tag {
                 spawn_label(tile, sub, THEME.ui_design.font_xs, UiPalette::TEXT_MUTED);
             }
@@ -173,19 +180,12 @@ pub fn spawn_hud_overlay(
                         .with_children(|res_row| {
                             res_row
                                 .spawn(Node {
-                                    column_gap: Val::Px(6.0),
+                                    column_gap: Val::Px(7.0),
                                     align_items: AlignItems::Center,
                                     ..default()
                                 })
                                 .with_children(|honey_blk| {
-                                    spawn_badge(
-                                        honey_blk,
-                                        pick(lang, "М", "H"),
-                                        UiPalette::CARD_GOLD,
-                                        UiPalette::BORDER_GOLD,
-                                        UiPalette::ACCENT_GOLD,
-                                        THEME.ui_design.font_sm,
-                                    );
+                                    spawn_honey_drop_icon(honey_blk, 22.0);
                                     spawn_label_shadowed(
                                         honey_blk,
                                         format_num_ui(honey, lang),
@@ -196,19 +196,12 @@ pub fn spawn_hud_overlay(
 
                             res_row
                                 .spawn(Node {
-                                    column_gap: Val::Px(6.0),
+                                    column_gap: Val::Px(7.0),
                                     align_items: AlignItems::Center,
                                     ..default()
                                 })
                                 .with_children(|tkt_blk| {
-                                    spawn_badge(
-                                        tkt_blk,
-                                        pick(lang, "Б", "T"),
-                                        UiPalette::CARD_INFO,
-                                        UiPalette::BORDER_BLUE,
-                                        UiPalette::ACCENT_BLUE,
-                                        THEME.ui_design.font_sm,
-                                    );
+                                    spawn_ticket_icon(tkt_blk, 22.0);
                                     spawn_label_shadowed(
                                         tkt_blk,
                                         format_num_ui(tickets, lang),
@@ -229,6 +222,11 @@ pub fn spawn_hud_overlay(
                         } else {
                             UiPalette::ACCENT_GREEN
                         };
+                        let pollen_flower_col = snap
+                            .and_then(|s| s.field_id)
+                            .and_then(|fid| catalog.field_by_id.get(&fid))
+                            .map(|f| dominant_color_ui(f.dominant_color))
+                            .unwrap_or(UiPalette::POLLEN_WHITE);
 
                         card.spawn(Node {
                             width: Val::Percent(100.0),
@@ -253,8 +251,16 @@ pub fn spawn_hud_overlay(
                             } else {
                                 String::new()
                             };
-                            spawn_label(
-                                p_hdr,
+                            p_hdr
+                                .spawn(Node {
+                                    column_gap: Val::Px(6.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|pol_lbl_row| {
+                                    spawn_pollen_flower_icon(pol_lbl_row, 16.0, pollen_flower_col);
+                                    spawn_label(
+                                        pol_lbl_row,
                                 match lang {
                                     AppLanguage::Ru => format!(
                                         "Пыльца: {} / {}{}",
@@ -278,6 +284,7 @@ pub fn spawn_hud_overlay(
                                     UiPalette::TEXT
                                 },
                             );
+                                });
                             if let Some(s) = snap {
                                 spawn_label(
                                     p_hdr,
@@ -350,29 +357,27 @@ pub fn spawn_hud_overlay(
                         ..default()
                     })
                     .with_children(|nav| {
-                        let items: &[(WorkshopTab, &str, &str, u32)] = &[
-                            (WorkshopTab::Swarm, "[*]", pick(lang, "Улей [H]", "Hive [H]"), badges.swarm),
-                            (WorkshopTab::BeeIndex, "[#]", pick(lang, "Индекс [J]", "Index [J]"), 0),
-                            (WorkshopTab::Shop, "[$]", pick(lang, "Магазин [B]", "Shop [B]"), badges.shop),
+                        let items: &[(WorkshopTab, &str, u32)] = &[
+                            (WorkshopTab::Swarm, pick(lang, "Улей [H]", "Hive [H]"), badges.swarm),
+                            (WorkshopTab::BeeIndex, pick(lang, "Индекс [J]", "Index [J]"), 0),
+                            (WorkshopTab::Shop, pick(lang, "Магазин [B]", "Shop [B]"), badges.shop),
                             (
                                 WorkshopTab::Inventory,
-                                "[+]",
                                 pick(lang, "Сумка [I]", "Bag [I]"),
                                 badges.inventory,
                             ),
                             (
                                 WorkshopTab::Map,
-                                "[@]",
                                 pick(lang, "Карта [G]", "Map [G]"),
                                 badges.map + badges.new_locations,
                             ),
-                            (WorkshopTab::Ranks, "[^]", pick(lang, "Ранги [K]", "Ranks [K]"), badges.ranks),
+                            (WorkshopTab::Ranks, pick(lang, "Ранги [K]", "Ranks [K]"), badges.ranks),
                         ];
-                        for &(tab, icon, label, count) in items {
+                        for &(tab, label, count) in items {
                             let text = if count > 0 {
-                                format!("{icon} {label} ({count})")
+                                format!("{label} ({count})")
                             } else {
-                                format!("{icon} {label}")
+                                label.to_string()
                             };
                             let variant = if ui.active_tab == Some(tab) {
                                 BtnVariant::Buy
@@ -381,7 +386,7 @@ pub fn spawn_hud_overlay(
                             } else {
                                 BtnVariant::Ghost
                             };
-                            spawn_action_button(
+                            spawn_icon_action_button(
                                 nav,
                                 UiAction::ToggleTab(tab),
                                 text,
@@ -389,6 +394,20 @@ pub fn spawn_hud_overlay(
                                 THEME.ui_design.font_sm,
                                 10.0,
                                 6.0,
+                                |btn, fg| match tab {
+                                    WorkshopTab::Swarm => spawn_honey_drop_icon(btn, 14.0),
+                                    WorkshopTab::BeeIndex => {
+                                        spawn_gear_icon(btn, 14.0, GearIconKind::Mask, fg, UiPalette::ACCENT_GOLD);
+                                    }
+                                    WorkshopTab::Shop => spawn_ticket_icon(btn, 15.0),
+                                    WorkshopTab::Inventory => {
+                                        spawn_gear_icon(btn, 14.0, GearIconKind::Backpack, fg, UiPalette::ACCENT_GOLD);
+                                    }
+                                    WorkshopTab::Map => {
+                                        spawn_pollen_flower_icon(btn, 14.0, UiPalette::ACCENT_GREEN);
+                                    }
+                                    WorkshopTab::Ranks => spawn_rank_crest_icon(btn, 16.0, fg),
+                                },
                             );
                         }
                     });
@@ -494,31 +513,39 @@ pub fn spawn_hud_overlay(
                                 } else {
                                     ""
                                 };
-                                spawn_label(
-                                    b,
-                                    match lang {
-                                        AppLanguage::Ru => format!(
-                                            "{} Ур.{}{} (Ф.{}) - {}/{}",
-                                            boss.name,
-                                            boss.level,
-                                            rogue,
-                                            boss.phase,
-                                            format_num_ui(boss.hp.max(0.0), lang),
-                                            format_num_ui(boss.max_hp.max(1.0), lang),
-                                        ),
-                                        AppLanguage::En => format!(
-                                            "{} Lv.{}{} (Ph.{}) - {}/{}",
-                                            boss.name,
-                                            boss.level,
-                                            rogue,
-                                            boss.phase,
-                                            format_num_ui(boss.hp.max(0.0), lang),
-                                            format_num_ui(boss.max_hp.max(1.0), lang),
-                                        ),
-                                    },
-                                    12.5,
-                                    UiPalette::TEXT,
-                                );
+                                b.spawn(Node {
+                                    column_gap: Val::Px(7.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|hdr| {
+                                    spawn_rank_crest_icon(hdr, 18.0, col);
+                                    spawn_label(
+                                        hdr,
+                                        match lang {
+                                            AppLanguage::Ru => format!(
+                                                "{} Ур.{}{} (Ф.{}) - {}/{}",
+                                                boss.name,
+                                                boss.level,
+                                                rogue,
+                                                boss.phase,
+                                                format_num_ui(boss.hp.max(0.0), lang),
+                                                format_num_ui(boss.max_hp.max(1.0), lang),
+                                            ),
+                                            AppLanguage::En => format!(
+                                                "{} Lv.{}{} (Ph.{}) - {}/{}",
+                                                boss.name,
+                                                boss.level,
+                                                rogue,
+                                                boss.phase,
+                                                format_num_ui(boss.hp.max(0.0), lang),
+                                                format_num_ui(boss.max_hp.max(1.0), lang),
+                                            ),
+                                        },
+                                        12.5,
+                                        UiPalette::TEXT,
+                                    );
+                                });
                                 spawn_progress_bar(
                                     b,
                                     (boss.hp / boss.max_hp.max(1.0)) as f32,
@@ -779,7 +806,37 @@ pub fn spawn_hud_overlay(
                                         count_col,
                                     );
                                 });
-                            spawn_label(slot_node, short, THEME.ui_design.font_sm, name_col);
+                            slot_node
+                                .spawn(Node {
+                                    column_gap: Val::Px(5.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|lbl_row| {
+                                    if is_sprinkler {
+                                        let sp_col = s
+                                            .sprinkler_id
+                                            .and_then(|id| catalog.sprinkler_by_id.get(&id))
+                                            .map(|sp| parse_theme_color_or(&sp.accent_color, UiPalette::ACCENT_BLUE))
+                                            .unwrap_or(UiPalette::ACCENT_BLUE);
+                                        spawn_gear_icon(
+                                            lbl_row,
+                                            16.0,
+                                            GearIconKind::Sprinkler,
+                                            sp_col,
+                                            UiPalette::TEXT,
+                                        );
+                                    } else if let Some(iid) = hotbar_assignable_to_item_id(slot_item) {
+                                        let item_col = catalog
+                                            .equipment
+                                            .unified_item_defs
+                                            .get(&iid)
+                                            .map(|d| parse_theme_color_or(&d.color, UiPalette::ACCENT_GOLD))
+                                            .unwrap_or(UiPalette::ACCENT_GOLD);
+                                        spawn_resource_pip_icon(lbl_row, 16.0, iid, item_col);
+                                    }
+                                    spawn_label(lbl_row, short, THEME.ui_design.font_sm, name_col);
+                                });
                         });
                     }
                 });
@@ -845,19 +902,27 @@ pub fn spawn_hud_overlay(
                                         ..default()
                                     })
                                     .with_children(|hdr| {
-                                        spawn_label(
-                                            hdr,
-                                            match lang {
-                                                AppLanguage::Ru => {
-                                                    format!("РОБО РАУНД {}/25", robo.round)
-                                                }
-                                                AppLanguage::En => {
-                                                    format!("ROBO ROUND {}/25", robo.round)
-                                                }
-                                            },
-                                            THEME.ui_design.font_sm,
-                                            UiPalette::ACCENT_BLUE,
-                                        );
+                                        hdr.spawn(Node {
+                                            column_gap: Val::Px(6.0),
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        })
+                                        .with_children(|t| {
+                                            spawn_resource_pip_icon(t, 15.0, ItemId::GlitchedDrive, UiPalette::ACCENT_BLUE);
+                                            spawn_label(
+                                                t,
+                                                match lang {
+                                                    AppLanguage::Ru => {
+                                                        format!("РОБО РАУНД {}/25", robo.round)
+                                                    }
+                                                    AppLanguage::En => {
+                                                        format!("ROBO ROUND {}/25", robo.round)
+                                                    }
+                                                },
+                                                THEME.ui_design.font_sm,
+                                                UiPalette::ACCENT_BLUE,
+                                            );
+                                        });
                                         spawn_badge(
                                             hdr,
                                             if robo.phase == RoboRunPhase::UpgradeChoice {
@@ -1126,23 +1191,31 @@ pub fn spawn_hud_overlay(
                                     BorderColor::all(UiPalette::BORDER_RED),
                                 ))
                                 .with_children(|b| {
-                                    spawn_label(
-                                        b,
-                                        match lang {
-                                            AppLanguage::Ru => format!(
-                                                "Волна муравьёв {} ({})",
-                                                ant.wave,
-                                                format_cooldown_ui(ant.remaining_sec, lang)
-                                            ),
-                                            AppLanguage::En => format!(
-                                                "Ant Wave {} ({})",
-                                                ant.wave,
-                                                format_cooldown_ui(ant.remaining_sec, lang)
-                                            ),
-                                        },
-                                        THEME.ui_design.font_sm,
-                                        UiPalette::ACCENT_RED,
-                                    );
+                                    b.spawn(Node {
+                                        column_gap: Val::Px(6.0),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|hdr| {
+                                        spawn_resource_pip_icon(hdr, 15.0, ItemId::AntPass, UiPalette::ACCENT_RED);
+                                        spawn_label(
+                                            hdr,
+                                            match lang {
+                                                AppLanguage::Ru => format!(
+                                                    "Волна муравьёв {} ({})",
+                                                    ant.wave,
+                                                    format_cooldown_ui(ant.remaining_sec, lang)
+                                                ),
+                                                AppLanguage::En => format!(
+                                                    "Ant Wave {} ({})",
+                                                    ant.wave,
+                                                    format_cooldown_ui(ant.remaining_sec, lang)
+                                                ),
+                                            },
+                                            THEME.ui_design.font_sm,
+                                            UiPalette::ACCENT_RED,
+                                        );
+                                    });
                                     spawn_label(
                                         b,
                                         match lang {
@@ -1181,23 +1254,31 @@ pub fn spawn_hud_overlay(
                                     BorderColor::all(UiPalette::BORDER_GREEN),
                                 ))
                                 .with_children(|b| {
-                                    spawn_label(
-                                        b,
-                                        match lang {
-                                            AppLanguage::Ru => format!(
-                                                "Палочник @ {} ({})",
-                                                sb.field_name,
-                                                format_cooldown_ui(sb.remaining_sec, lang)
-                                            ),
-                                            AppLanguage::En => format!(
-                                                "Stick Bug @ {} ({})",
-                                                sb.field_name,
-                                                format_cooldown_ui(sb.remaining_sec, lang)
-                                            ),
-                                        },
-                                        THEME.ui_design.font_sm,
-                                        UiPalette::ACCENT_GREEN,
-                                    );
+                                    b.spawn(Node {
+                                        column_gap: Val::Px(6.0),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    })
+                                    .with_children(|hdr| {
+                                        spawn_pollen_flower_icon(hdr, 14.0, UiPalette::ACCENT_GREEN);
+                                        spawn_label(
+                                            hdr,
+                                            match lang {
+                                                AppLanguage::Ru => format!(
+                                                    "Палочник @ {} ({})",
+                                                    sb.field_name,
+                                                    format_cooldown_ui(sb.remaining_sec, lang)
+                                                ),
+                                                AppLanguage::En => format!(
+                                                    "Stick Bug @ {} ({})",
+                                                    sb.field_name,
+                                                    format_cooldown_ui(sb.remaining_sec, lang)
+                                                ),
+                                            },
+                                            THEME.ui_design.font_sm,
+                                            UiPalette::ACCENT_GREEN,
+                                        );
+                                    });
                                     spawn_progress_bar(
                                         b,
                                         (sb.hp / sb.max_hp.max(1.0)).clamp(0.0, 1.0) as f32,
@@ -1252,17 +1333,25 @@ pub fn spawn_hud_overlay(
                                 BorderColor::all(col),
                             ))
                             .with_children(|b| {
-                                spawn_label(
-                                    b,
-                                    format!(
-                                        "{} @ {} ({})",
-                                        sprout.tier_name,
-                                        sprout.field_name,
-                                        format_cooldown_ui(sprout.remaining_sec, lang),
-                                    ),
-                                    THEME.ui_design.font_sm,
-                                    col,
-                                );
+                                b.spawn(Node {
+                                    column_gap: Val::Px(6.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                })
+                                .with_children(|hdr| {
+                                    spawn_pollen_flower_icon(hdr, 14.0, col);
+                                    spawn_label(
+                                        hdr,
+                                        format!(
+                                            "{} @ {} ({})",
+                                            sprout.tier_name,
+                                            sprout.field_name,
+                                            format_cooldown_ui(sprout.remaining_sec, lang),
+                                        ),
+                                        THEME.ui_design.font_sm,
+                                        col,
+                                    );
+                                });
                                 spawn_progress_bar(b, progress, 7.0, col, UiPalette::PANEL_HEADER);
                                 spawn_label(
                                     b,
@@ -1353,12 +1442,16 @@ pub fn spawn_hud_overlay(
                         )];
                         lines.extend(format_amulet_bonus_lines(&entry.bonuses, lang));
                         let tier_tag = format!("T{}", entry.tier);
+                        let base_col = meta
+                            .map(|m| parse_theme_color_or(&m.color, accent))
+                            .unwrap_or(accent);
                         spawn_bottom_right_icon_tile(
                             row,
-                            amulet_short_glyph(kind),
+                            GearIconKind::Amulet,
+                            base_col,
+                            accent,
                             Some(&tier_tag),
                             bg,
-                            accent,
                             accent,
                             HudHoverTooltip {
                                 key: format!(
@@ -1424,10 +1517,11 @@ pub fn spawn_hud_overlay(
                 }
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "TL",
+                    GearIconKind::Tool,
+                    col,
+                    UiPalette::ACCENT_GOLD,
                     None,
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("tool-{:?}-{lang:?}", tool.id),
@@ -1459,10 +1553,11 @@ pub fn spawn_hud_overlay(
                 }
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "PK",
+                    GearIconKind::Backpack,
+                    col,
+                    UiPalette::ACCENT_GOLD,
                     None,
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("pack-{:?}-{lang:?}", pack.id),
@@ -1479,10 +1574,11 @@ pub fn spawn_hud_overlay(
                 append_gear_bonus_lines(&mut lines, &mask.bonuses, lang);
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "MK",
+                    GearIconKind::Mask,
+                    UiPalette::CARD_BG,
+                    col,
                     None,
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("mask-{:?}-{lang:?}", mask.id),
@@ -1499,10 +1595,11 @@ pub fn spawn_hud_overlay(
                 append_gear_bonus_lines(&mut lines, &boots.bonuses, lang);
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "BT",
+                    GearIconKind::Boots,
+                    col,
+                    UiPalette::TEXT,
                     None,
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("boots-{:?}-{lang:?}", boots.id),
@@ -1519,10 +1616,11 @@ pub fn spawn_hud_overlay(
                 append_gear_bonus_lines(&mut lines, &belt.bonuses, lang);
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "BL",
+                    GearIconKind::Belt,
+                    THEME.characters.leather_dark,
+                    col,
                     None,
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("belt-{:?}-{lang:?}", belt.id),
@@ -1562,10 +1660,11 @@ pub fn spawn_hud_overlay(
                 append_gear_bonus_lines(&mut lines, &guard.bonuses, lang);
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "LG",
+                    GearIconKind::Guard,
+                    col,
+                    b_col,
                     Some(b_tag),
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("lguard-{:?}-{lang:?}", guard.id),
@@ -1595,10 +1694,11 @@ pub fn spawn_hud_overlay(
                 append_gear_bonus_lines(&mut lines, &guard.bonuses, lang);
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "RG",
+                    GearIconKind::Guard,
+                    col,
+                    b_col,
                     Some(b_tag),
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("rguard-{:?}-{lang:?}", guard.id),
@@ -1643,10 +1743,11 @@ pub fn spawn_hud_overlay(
                 ];
                 spawn_bottom_right_icon_tile(
                     gear_row,
-                    "SP",
+                    GearIconKind::Sprinkler,
+                    col,
+                    UiPalette::TEXT,
                     None,
                     UiPalette::CARD_SUBTLE,
-                    col,
                     col,
                     HudHoverTooltip {
                         key: format!("sprk-{:?}-{lang:?}", sp.id),

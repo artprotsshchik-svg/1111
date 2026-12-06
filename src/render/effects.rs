@@ -225,32 +225,45 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
     let s = SIM_TO_WORLD;
 
-    // Внешняя скошенная плитка жетона + тёмная окантовка
+    // Внешняя скошенная плитка жетона + золотистая/перламутровая каёмка и тёмный колодец
     mb.push_beveled_box(
         Vec3::new(0.0, 0.0, -0.05),
         Vec3::new(40.0 * s, 40.0 * s, 0.08),
-        0.03,
+        0.04,
         INK_DARK,
     );
     mb.push_beveled_box(
         Vec3::new(0.0, 0.0, 0.0),
-        Vec3::new(36.0 * s, 36.0 * s, 0.1),
-        0.03,
+        Vec3::new(36.0 * s, 36.0 * s, 0.10),
+        0.04,
         token_color,
+    );
+    mb.push_torus_arc(
+        Vec3::new(0.0, 0.0, 0.048),
+        16.2 * s,
+        1.7 * s,
+        0.0,
+        std::f32::consts::TAU,
+        24,
+        6,
+        0.0,
+        std::f32::consts::FRAC_PI_2,
+        0.0,
+        ColorMeshBuilder::mix_color(token_color, THEME.effects.token_rim_highlight, 0.65),
     );
     // Тёмный внутренний колодец иконки
     mb.push_beveled_box(
         Vec3::new(0.0, 0.0, 0.055),
-        Vec3::new(27.0 * s, 27.0 * s, 0.04),
-        0.02,
+        Vec3::new(26.5 * s, 26.5 * s, 0.04),
+        0.025,
         THEME.effects.token_inner_bg,
     );
     // Верхний блик
     mb.push_beveled_box(
-        Vec3::new(0.0, 15.0 * s, 0.06),
-        Vec3::new(29.0 * s, 4.2 * s, 0.025),
-        0.01,
-        Color::srgba(1.0, 1.0, 1.0, 0.6),
+        Vec3::new(0.0, 14.8 * s, 0.062),
+        Vec3::new(26.0 * s, 3.8 * s, 0.024),
+        0.012,
+        Color::srgba(1.0, 1.0, 1.0, 0.62),
     );
 
     let sym_z = 0.085;
@@ -265,40 +278,31 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
         }
         AbilityKind::Focus => {
             let lime = Color::srgb_u8(0xA3, 0xE6, 0x35);
-            mb.push_oriented_ellipsoid(
+            mb.push_torus_arc(
                 Vec3::new(0.0, 0.0, sym_z),
-                Vec3::new(8.6 * s, 8.6 * s, 0.03),
+                8.0 * s,
+                1.5 * s,
                 0.0,
+                std::f32::consts::TAU,
+                18,
+                5,
                 0.0,
+                std::f32::consts::FRAC_PI_2,
                 0.0,
-                3,
-                12,
                 lime,
             );
-            mb.push_oriented_ellipsoid(
+            mb.push_faceted_gem(
                 Vec3::new(0.0, 0.0, sym_z + 0.02),
-                Vec3::new(4.6 * s, 4.6 * s, 0.02),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                10,
-                THEME.effects.token_inner_bg,
-            );
-            mb.push_oriented_ellipsoid(
-                Vec3::new(0.0, 0.0, sym_z + 0.03),
-                Vec3::new(2.4 * s, 2.4 * s, 0.02),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                8,
+                3.0 * s,
+                5.4 * s,
+                4,
                 Color::WHITE,
+                lime,
             );
-            mb.push_box(Vec3::new(-9.0 * s, 0.0, sym_z + 0.025), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
-            mb.push_box(Vec3::new(9.0 * s, 0.0, sym_z + 0.025), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
-            mb.push_box(Vec3::new(0.0, -9.0 * s, sym_z + 0.025), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
-            mb.push_box(Vec3::new(0.0, 9.0 * s, sym_z + 0.025), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
+            mb.push_box(Vec3::new(-9.0 * s, 0.0, sym_z + 0.02), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
+            mb.push_box(Vec3::new(9.0 * s, 0.0, sym_z + 0.02), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
+            mb.push_box(Vec3::new(0.0, -9.0 * s, sym_z + 0.02), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
+            mb.push_box(Vec3::new(0.0, 9.0 * s, sym_z + 0.02), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
         }
         AbilityKind::Melody => {
             let pink = Color::srgb_u8(0xF4, 0x72, 0xB6);
@@ -334,21 +338,19 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
                 Vec3::new(2.4 * s, 4.6 * s, 0.03),
                 Color::srgb_u8(0xFD, 0xE0, 0x47),
             );
-            mb.push_oriented_ellipsoid(
+            mb.push_faceted_gem(
                 Vec3::new(5.4 * s, 8.2 * s, sym_z + 0.02),
-                Vec3::new(3.2 * s, 3.2 * s, 0.03),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                8,
+                3.2 * s,
+                5.0 * s,
+                4,
+                Color::srgb_u8(0xFE, 0xF0, 0x8A),
                 Color::srgb_u8(0xEF, 0x44, 0x44),
             );
         }
         AbilityKind::HoneyMark => {
             mb.push_oriented_ellipsoid(
-                Vec3::new(0.0, -1.5 * s, sym_z),
-                Vec3::new(7.2 * s, 8.6 * s, 0.04),
+                Vec3::new(0.0, -2.0 * s, sym_z),
+                Vec3::new(7.2 * s, 7.2 * s, 0.04),
                 0.0,
                 0.0,
                 0.0,
@@ -356,8 +358,18 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
                 10,
                 THEME.effects.honey_drop_core,
             );
+            mb.push_tapered_cylinder(
+                Vec2::new(0.0, sym_z),
+                1.5 * s,
+                9.2 * s,
+                5.2 * s,
+                0.6 * s,
+                8,
+                THEME.effects.honey_drop_core,
+                true,
+            );
             mb.push_box(
-                Vec3::new(-2.0 * s, 1.5 * s, sym_z + 0.03),
+                Vec3::new(-2.0 * s, 1.0 * s, sym_z + 0.03),
                 Vec3::new(2.2 * s, 4.0 * s, 0.02),
                 Color::WHITE,
             );
@@ -376,30 +388,26 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
                     THEME.ui.pale_yellow,
                 );
             }
-            mb.push_oriented_ellipsoid(
+            mb.push_faceted_gem(
                 Vec3::new(0.0, 0.0, sym_z + 0.02),
-                Vec3::new(3.6 * s, 3.6 * s, 0.03),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                8,
+                3.8 * s,
+                5.6 * s,
+                6,
+                Color::WHITE,
                 THEME.ui.gold,
             );
         }
         AbilityKind::Inspire => {
             let star_c = Color::srgb_u8(0xFD, 0xE0, 0x47);
-            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(16.0 * s, 4.6 * s, 0.03), star_c);
-            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(4.6 * s, 16.0 * s, 0.03), star_c);
-            mb.push_oriented_ellipsoid(
+            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(16.0 * s, 4.4 * s, 0.03), star_c);
+            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(4.4 * s, 16.0 * s, 0.03), star_c);
+            mb.push_faceted_gem(
                 Vec3::new(0.0, 0.0, sym_z + 0.02),
-                Vec3::new(5.6 * s, 5.6 * s, 0.03),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                10,
+                5.6 * s,
+                9.0 * s,
+                4,
                 Color::WHITE,
+                star_c,
             );
         }
         AbilityKind::TabbyLove => {
@@ -429,15 +437,13 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
                     THEME.ui.pale_yellow,
                 );
             }
-            mb.push_oriented_ellipsoid(
+            mb.push_faceted_gem(
                 Vec3::new(0.0, 0.0, sym_z + 0.02),
-                Vec3::new(4.4 * s, 4.4 * s, 0.03),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                8,
+                4.4 * s,
+                7.2 * s,
+                6,
                 Color::WHITE,
+                THEME.ui.gold,
             );
         }
         AbilityKind::GumdropBarrage => {
@@ -453,15 +459,47 @@ pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
             } else {
                 Color::srgb_u8(0x60, 0xA5, 0xFA)
             };
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 0.0, sym_z), Vec3::new(9.0 * s, 9.0 * s, 0.03), 0.0, 0.0, 0.0, 3, 12, col);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 0.0, sym_z + 0.02), Vec3::new(4.8 * s, 4.8 * s, 0.02), 0.0, 0.0, 0.0, 2, 8, Color::WHITE);
+            mb.push_torus_arc(
+                Vec3::new(0.0, 0.0, sym_z),
+                8.4 * s,
+                1.5 * s,
+                0.0,
+                std::f32::consts::TAU,
+                18,
+                5,
+                0.0,
+                std::f32::consts::FRAC_PI_2,
+                0.0,
+                col,
+            );
+            mb.push_faceted_gem(
+                Vec3::new(0.0, 0.0, sym_z + 0.02),
+                4.8 * s,
+                7.6 * s,
+                6,
+                Color::WHITE,
+                col,
+            );
         }
         AbilityKind::FestiveGift => {
             mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z), Vec3::new(14.0 * s, 11.0 * s, 0.03), THEME.ui.danger);
             mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z + 0.02), Vec3::new(3.6 * s, 11.0 * s, 0.02), THEME.ui.emerald);
             mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z + 0.02), Vec3::new(14.0 * s, 3.0 * s, 0.02), THEME.ui.emerald);
-            mb.push_box(Vec3::new(-2.8 * s, 5.5 * s, sym_z + 0.02), Vec3::new(4.5 * s, 3.2 * s, 0.02), THEME.ui.gold);
-            mb.push_box(Vec3::new(2.8 * s, 5.5 * s, sym_z + 0.02), Vec3::new(4.5 * s, 3.2 * s, 0.02), THEME.ui.gold);
+            for side in [-1.0_f32, 1.0] {
+                mb.push_torus_arc(
+                    Vec3::new(side * 3.0 * s, 6.0 * s, sym_z + 0.02),
+                    2.8 * s,
+                    1.0 * s,
+                    0.0,
+                    std::f32::consts::TAU,
+                    12,
+                    5,
+                    0.0,
+                    std::f32::consts::FRAC_PI_2,
+                    0.0,
+                    THEME.ui.gold,
+                );
+            }
         }
         AbilityKind::MindHack => {
             let cyan = Color::srgb_u8(0x22, 0xD3, 0xEE);
@@ -514,27 +552,38 @@ fn build_butterfly_mesh(wing_flap: f32) -> Mesh {
             6,
             INK_DARK,
         );
+        // Переднее и заднее крыло с декоративным пятнышком
+        mb.push_oriented_ellipsoid(
+            Vec3::new(side * span * 0.72, 0.06 * wing_flap, 0.4 * s),
+            Vec3::new(span, 0.025, 2.5 * s),
+            side * 0.35,
+            0.0,
+            -side * 0.25 * wing_flap,
+            2,
+            8,
+            Color::WHITE,
+        );
+        mb.push_oriented_ellipsoid(
+            Vec3::new(side * span * 0.56, 0.03 * wing_flap, -1.8 * s),
+            Vec3::new(span * 0.72, 0.022, 1.8 * s),
+            -side * 0.22,
+            0.0,
+            -side * 0.20 * wing_flap,
+            2,
+            8,
+            ColorMeshBuilder::mix_color(Color::WHITE, THEME.effects.butterfly_spot, 0.25),
+        );
+        mb.push_oriented_ellipsoid(
+            Vec3::new(side * span * 0.86, 0.09 * wing_flap, 0.5 * s),
+            Vec3::new(span * 0.24, 0.032, 0.85 * s),
+            side * 0.35,
+            0.0,
+            -side * 0.25 * wing_flap,
+            2,
+            6,
+            THEME.effects.butterfly_spot,
+        );
     }
-    mb.push_oriented_ellipsoid(
-        Vec3::new(-span * 0.72, 0.05 * wing_flap, 0.0),
-        Vec3::new(span, 0.025, 2.5 * s),
-        -0.35,
-        0.0,
-        0.25 * wing_flap,
-        2,
-        8,
-        Color::WHITE,
-    );
-    mb.push_oriented_ellipsoid(
-        Vec3::new(span * 0.72, 0.05 * wing_flap, 0.0),
-        Vec3::new(span, 0.025, 2.5 * s),
-        0.35,
-        0.0,
-        -0.25 * wing_flap,
-        2,
-        8,
-        Color::WHITE,
-    );
     mb.build()
 }
 
@@ -543,31 +592,23 @@ fn build_sprout_mesh(tier_color: Color, glow_color: Color, progress: f32) -> Mes
     let s = SIM_TO_WORLD;
     // Аура на поле и почвенный холмик
     mb.push_ring_band(Vec3::new(0.0, 0.03, 0.0), 34.0 * s, 42.0 * s, 0.04, 24, glow_color);
-    mb.push_oriented_ellipsoid(Vec3::new(0.0, 1.5 * s, 0.0), Vec3::new(14.0 * s, 4.0 * s, 12.0 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0x78, 0x35, 0x0F));
-    // Стебель, чашечка и два крупных листа
+    mb.push_dome(Vec3::new(0.0, 0.01, 0.0), Vec3::new(14.5 * s, 5.2 * s, 12.5 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0x78, 0x35, 0x0F));
+    // Стебель, чашечка и три крупных изогнутых листа
     mb.push_tapered_cylinder(Vec2::ZERO, 0.02, 32.0 * s, 4.8 * s, 4.0 * s, 10, Color::srgb_u8(0x16, 0xA3, 0x4A), true);
     mb.push_tapered_cylinder(Vec2::ZERO, 24.0 * s, 30.0 * s, 5.5 * s, 11.5 * s, 10, Color::srgb_u8(0x15, 0x80, 0x3D), true);
-    mb.push_oriented_ellipsoid(
-        Vec3::new(-16.0 * s, 16.0 * s, 0.0),
-        Vec3::new(14.0 * s, 3.0 * s, 7.0 * s),
-        -0.45,
-        0.2,
-        0.0,
-        3,
-        10,
-        Color::srgb_u8(0x22, 0xC5, 0x5E),
-    );
-    mb.push_oriented_ellipsoid(
-        Vec3::new(16.0 * s, 16.0 * s, 0.0),
-        Vec3::new(14.0 * s, 3.0 * s, 7.0 * s),
-        0.45,
-        0.2,
-        0.0,
-        3,
-        10,
-        Color::srgb_u8(0x22, 0xC5, 0x5E),
-    );
-    // Светящийся бутон ростка с бликом
+    for ang in [-2.6_f32, -0.5_f32, 1.57_f32] {
+        mb.push_petal_blade(
+            Vec3::new(0.0, 14.0 * s, 0.0),
+            ang,
+            25.0 * s,
+            10.5 * s,
+            5.5 * s,
+            -2.0 * s,
+            Color::srgb_u8(0x15, 0x80, 0x3D),
+            Color::srgb_u8(0x4A, 0xDE, 0x80),
+        );
+    }
+    // Светящийся бутон ростка с гранёным кристаллом на макушке
     let bulb_r = (14.5 + progress * 4.5) * s;
     mb.push_oriented_ellipsoid(
         Vec3::new(0.0, 34.0 * s, 0.0),
@@ -577,6 +618,14 @@ fn build_sprout_mesh(tier_color: Color, glow_color: Color, progress: f32) -> Mes
         0.0,
         4,
         14,
+        tier_color,
+    );
+    mb.push_faceted_gem(
+        Vec3::new(0.0, 34.0 * s + bulb_r * 1.15, 0.0),
+        bulb_r * 0.42,
+        bulb_r * 0.90,
+        6,
+        THEME.effects.sprout_crystal_tip,
         tier_color,
     );
     mb.push_oriented_ellipsoid(
@@ -589,6 +638,19 @@ fn build_sprout_mesh(tier_color: Color, glow_color: Color, progress: f32) -> Mes
         8,
         THEME.characters.eye_glint,
     );
+    // Светящиеся искры-росинки вокруг бутона ростка
+    for i in 0..4usize {
+        let ang = (i as f32) * std::f32::consts::FRAC_PI_2 + 0.5;
+        let orb_r = bulb_r * 1.48;
+        mb.push_faceted_gem(
+            Vec3::new(ang.cos() * orb_r, 34.0 * s + ((i % 2) as f32) * 5.0 * s, ang.sin() * orb_r),
+            2.6 * s,
+            4.6 * s,
+            4,
+            Color::WHITE,
+            glow_color,
+        );
+    }
     mb.build()
 }
 
@@ -601,8 +663,8 @@ fn build_honey_drop_mesh() -> Mesh {
         0.0,
         0.0,
         0.0,
-        3,
-        10,
+        4,
+        12,
         THEME.effects.honey_drop_core,
     );
     mb.push_tapered_cylinder(
@@ -611,9 +673,17 @@ fn build_honey_drop_mesh() -> Mesh {
         20.0 * s,
         8.5 * s,
         1.0 * s,
-        8,
+        10,
         THEME.effects.honey_drop_core,
         true,
+    );
+    mb.push_ring_band(
+        Vec3::new(0.0, -9.5 * s, 0.0),
+        9.5 * s,
+        14.0 * s,
+        2.2 * s,
+        12,
+        ColorMeshBuilder::mix_color(THEME.effects.honey_drop_core, THEME.effects.honey_drop_shine, 0.4),
     );
     mb.push_oriented_ellipsoid(
         Vec3::new(-3.2 * s, 3.0 * s, 6.0 * s),
@@ -631,26 +701,27 @@ fn build_honey_drop_mesh() -> Mesh {
 fn build_gumdrop_mesh(color: Color) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
     let s = SIM_TO_WORLD;
-    mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 14.0 * s, 10.5 * s, 6.5 * s, 10, color, true);
-    mb.push_oriented_ellipsoid(
-        Vec3::new(0.0, 12.0 * s, 0.0),
-        Vec3::new(6.8 * s, 5.5 * s, 6.8 * s),
+    mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 14.0 * s, 10.8 * s, 6.5 * s, 12, color, true);
+    mb.push_dome(
+        Vec3::new(0.0, 13.8 * s, 0.0),
+        Vec3::new(6.6 * s, 5.4 * s, 6.6 * s),
         0.0,
         0.0,
         0.0,
         3,
-        8,
-        color,
+        10,
+        ColorMeshBuilder::mix_color(color, Color::WHITE, 0.18),
     );
+    mb.push_ring_band(Vec3::new(0.0, 1.0 * s, 0.0), 9.2 * s, 11.6 * s, 2.0 * s, 12, ColorMeshBuilder::mix_color(color, Color::WHITE, 0.45));
     mb.push_oriented_ellipsoid(
-        Vec3::new(-2.8 * s, 14.0 * s, 3.2 * s),
+        Vec3::new(-2.8 * s, 15.2 * s, 3.2 * s),
         Vec3::new(2.8 * s, 1.8 * s, 2.0 * s),
         0.0,
         0.0,
         0.0,
         2,
         6,
-        Color::srgba(1.0, 1.0, 1.0, 0.65),
+        Color::srgba(1.0, 1.0, 1.0, 0.72),
     );
     mb.build()
 }
@@ -665,10 +736,11 @@ fn build_meteor_orb_mesh(landed: bool) -> Mesh {
             0.0,
             0.0,
             0.0,
-            3,
-            10,
+            4,
+            12,
             THEME.effects.meteor_core,
         );
+        mb.push_faceted_gem(Vec3::new(4.0 * s, 10.0 * s, 2.0 * s), 5.2 * s, 12.0 * s, 5, THEME.effects.meteor_glow, THEME.effects.meteor_core);
         mb.push_oriented_ellipsoid(
             Vec3::new(-3.5 * s, 3.5 * s, 6.0 * s),
             Vec3::splat(6.0 * s),
@@ -680,9 +752,10 @@ fn build_meteor_orb_mesh(landed: bool) -> Mesh {
             THEME.effects.meteor_glow,
         );
     } else {
-        // Октаэдрический светящийся кристалл после приземления
-        mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 16.0 * s, 13.5 * s, 0.5 * s, 4, THEME.effects.meteor_core, true);
-        mb.push_tapered_cylinder(Vec2::ZERO, -16.0 * s, 0.0, 0.5 * s, 13.5 * s, 4, THEME.effects.meteor_glow, false);
+        // Кластер из гранёных кристаллов после приземления
+        mb.push_faceted_gem(Vec3::ZERO, 13.5 * s, 32.0 * s, 6, THEME.effects.meteor_core, THEME.effects.meteor_glow);
+        mb.push_faceted_gem(Vec3::new(-8.5 * s, -4.0 * s, 4.0 * s), 6.2 * s, 18.0 * s, 5, THEME.effects.meteor_glow, THEME.effects.meteor_core);
+        mb.push_faceted_gem(Vec3::new(8.5 * s, -4.0 * s, -3.5 * s), 5.8 * s, 16.0 * s, 5, THEME.effects.meteor_glow, THEME.effects.meteor_core);
     }
     mb.build()
 }
@@ -697,9 +770,19 @@ fn build_stick_totem_mesh(hit_flash: bool) -> Mesh {
     };
     mb.push_beveled_box(Vec3::new(0.0, 21.5 * s, 0.0), Vec3::new(24.0 * s, 43.0 * s, 20.0 * s), 2.4 * s, body_c);
     mb.push_beveled_box(Vec3::new(0.0, 42.5 * s, 0.0), Vec3::new(28.0 * s, 6.0 * s, 24.0 * s), 1.4 * s, Color::srgb_u8(0x15, 0x80, 0x3D));
+    mb.push_faceted_gem(Vec3::new(0.0, 50.0 * s, 0.0), 5.2 * s, 11.0 * s, 6, Color::srgb_u8(0x86, 0xEF, 0xAC), THEME.effects.stick_totem_glow);
     for side in [-1.0_f32, 1.0] {
         mb.push_capsule_segment(Vec3::new(side * 11.0 * s, 26.0 * s, 0.0), Vec3::new(side * 19.0 * s, 33.0 * s, 0.0), 2.2 * s, 1.2 * s, 8, body_c);
-        mb.push_oriented_ellipsoid(Vec3::new(side * 20.5 * s, 34.5 * s, 0.0), Vec3::new(5.5 * s, 2.5 * s, 3.5 * s), 0.0, 0.0, side * 0.4, 2, 8, Color::srgb_u8(0x4A, 0xDE, 0x80));
+        mb.push_petal_blade(
+            Vec3::new(side * 18.0 * s, 33.5 * s, 0.0),
+            if side > 0.0 { 0.0 } else { std::f32::consts::PI },
+            11.0 * s,
+            5.2 * s,
+            2.2 * s,
+            -0.5 * s,
+            Color::srgb_u8(0x16, 0xA3, 0x4A),
+            Color::srgb_u8(0x4A, 0xDE, 0x80),
+        );
     }
     mb.push_oriented_ellipsoid(
         Vec3::new(0.0, 25.0 * s, 10.6 * s),
@@ -747,16 +830,18 @@ fn build_stick_bug_mesh(hit_flash: bool, has_shield: bool) -> Mesh {
             Color::srgba(132.0 / 255.0, 204.0 / 255.0, 22.0 / 255.0, 0.8),
         );
     }
-    // Суставчатые ножки-веточки (4 штуки)
-    for (side, sz) in [(-1.0_f32, 10.0_f32), (1.0, 10.0), (-1.0, -10.0), (1.0, -10.0)] {
+    // Суставчатые ножки-веточки (6 штук)
+    for (side, sz) in [(-1.0_f32, 12.0_f32), (1.0, 12.0), (-1.0, 0.0), (1.0, 0.0), (-1.0, -12.0), (1.0, -12.0)] {
         let hip = Vec3::new(side * 7.0 * s, 14.0 * s, sz * s);
         let knee = Vec3::new(side * 19.0 * s, 17.0 * s, sz * 1.2 * s);
         let foot = Vec3::new(side * 25.0 * s, 2.0 * s, sz * 1.3 * s);
         mb.push_capsule_segment(hip, knee, 2.2 * s, 1.7 * s, 8, body_c);
         mb.push_capsule_segment(knee, foot, 1.7 * s, 0.8 * s, 8, body_c);
     }
-    // Вытянутое тело палочника + голова + суставчатые антенны
+    // Вытянутое сегментированное тело палочника + голова + суставчатые антенны
     mb.push_tapered_cylinder(Vec2::ZERO, 6.0 * s, 52.0 * s, 9.8 * s, 7.6 * s, 12, body_c, true);
+    mb.push_ring_band(Vec3::new(0.0, 22.0 * s, 0.0), 8.2 * s, 10.2 * s, 2.2 * s, 12, hi_c);
+    mb.push_ring_band(Vec3::new(0.0, 38.0 * s, 0.0), 7.6 * s, 9.4 * s, 2.2 * s, 12, hi_c);
     mb.push_tapered_cylinder(Vec2::ZERO, 50.0 * s, 68.0 * s, 6.4 * s, 5.6 * s, 10, hi_c, true);
     for side in [-1.0_f32, 1.0] {
         mb.push_capsule_segment(
@@ -772,9 +857,9 @@ fn build_stick_bug_mesh(hit_flash: bool, has_shield: bool) -> Mesh {
         mb.push_oriented_ellipsoid(Vec3::new(side * 3.8 * s, 60.0 * s, 5.5 * s), Vec3::splat(2.6 * s), 0.0, 0.0, 0.0, 3, 10, THEME.effects.stick_bug_eye);
         mb.push_oriented_ellipsoid(Vec3::new(side * 3.8 * s + 0.6 * s, 60.7 * s, 7.8 * s), Vec3::splat(0.85 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
     }
-    // Ростки-листики сбоку
-    mb.push_oriented_ellipsoid(Vec3::new(-11.0 * s, 28.0 * s, 0.0), Vec3::new(6.5 * s, 2.6 * s, 3.8 * s), -0.5, 0.0, 0.0, 3, 8, Color::srgb_u8(0x4A, 0xDE, 0x80));
-    mb.push_oriented_ellipsoid(Vec3::new(10.5 * s, 40.0 * s, 0.0), Vec3::new(5.5 * s, 2.2 * s, 3.2 * s), 0.5, 0.0, 0.0, 3, 8, Color::srgb_u8(0x22, 0xC5, 0x5E));
+    // Изящные листики-маскировка сбоку
+    mb.push_petal_blade(Vec3::new(-8.0 * s, 28.0 * s, 0.0), std::f32::consts::PI, 14.0 * s, 6.0 * s, 2.5 * s, -0.5 * s, Color::srgb_u8(0x16, 0xA3, 0x4A), Color::srgb_u8(0x4A, 0xDE, 0x80));
+    mb.push_petal_blade(Vec3::new(8.0 * s, 40.0 * s, 0.0), 0.0, 12.0 * s, 5.2 * s, 2.2 * s, -0.5 * s, Color::srgb_u8(0x16, 0xA3, 0x4A), Color::srgb_u8(0x22, 0xC5, 0x5E));
     mb.build()
 }
 

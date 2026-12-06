@@ -24,6 +24,29 @@ impl ColorMeshBuilder {
         LinearRgba::from(color).to_f32_array()
     }
 
+    /// Применяет мягкое полусферное тёпло-солнечное и прохладно-теневое затенение по нормали для 3D-объёмов.
+    #[inline]
+    pub fn lit_color(color: Color, normal: Vec3) -> Color {
+        let l = LinearRgba::from(color);
+        if l.alpha < 0.99 {
+            return color;
+        }
+        let sun = Vec3::new(0.35, 0.85, 0.40).normalize();
+        let n = normal.normalize_or_zero();
+        let hemi = (n.y * 0.5 + 0.5).clamp(0.0, 1.0);
+        let ndotl = n.dot(sun).clamp(-1.0, 1.0);
+        let shade = (0.85 + 0.14 * hemi + 0.09 * ndotl.max(0.0)).clamp(0.80, 1.12);
+        let warm_r = 1.0 + 0.03 * ndotl.max(0.0);
+        let warm_g = 1.0 + 0.015 * ndotl.max(0.0);
+        let cool_b = 1.0 + 0.04 * (-ndotl).max(0.0);
+        Color::LinearRgba(LinearRgba::new(
+            (l.red * shade * warm_r).clamp(0.0, 1.0),
+            (l.green * shade * warm_g).clamp(0.0, 1.0),
+            (l.blue * shade * cool_b).clamp(0.0, 1.0),
+            l.alpha,
+        ))
+    }
+
     /// Добавляет треугольник, гарантируя направление нормали близкое к `outward_hint`.
     pub fn push_tri_oriented(
         &mut self,
@@ -83,14 +106,14 @@ impl ColorMeshBuilder {
         let p011 = center + Vec3::new(-hx, hy, hz);
 
         // Верх / низ
-        self.push_quad_oriented(p010, p110, p111, p011, Vec3::Y, color);
-        self.push_quad_oriented(p001, p101, p100, p000, Vec3::NEG_Y, color);
+        self.push_quad_oriented(p010, p110, p111, p011, Vec3::Y, Self::lit_color(color, Vec3::Y));
+        self.push_quad_oriented(p001, p101, p100, p000, Vec3::NEG_Y, Self::lit_color(color, Vec3::NEG_Y));
         // Перед (+Z) / зад (-Z)
-        self.push_quad_oriented(p001, p011, p111, p101, Vec3::Z, color);
-        self.push_quad_oriented(p100, p110, p010, p000, Vec3::NEG_Z, color);
+        self.push_quad_oriented(p001, p011, p111, p101, Vec3::Z, Self::lit_color(color, Vec3::Z));
+        self.push_quad_oriented(p100, p110, p010, p000, Vec3::NEG_Z, Self::lit_color(color, Vec3::NEG_Z));
         // Право (+X) / лево (-X)
-        self.push_quad_oriented(p101, p111, p110, p100, Vec3::X, color);
-        self.push_quad_oriented(p000, p010, p011, p001, Vec3::NEG_X, color);
+        self.push_quad_oriented(p101, p111, p110, p100, Vec3::X, Self::lit_color(color, Vec3::X));
+        self.push_quad_oriented(p000, p010, p011, p001, Vec3::NEG_X, Self::lit_color(color, Vec3::NEG_X));
     }
 
     /// Добавляет вертикальный low-poly цилиндр (или усечённый конус) от `y0` до `y1`.
@@ -108,6 +131,8 @@ impl ColorMeshBuilder {
         let segs = segments.max(3);
         let c_top = Vec3::new(center_xz.x, y1, center_xz.y);
         let c_bot = Vec3::new(center_xz.x, y0, center_xz.y);
+        let top_col = Self::lit_color(color, Vec3::Y);
+        let bot_col = Self::lit_color(color, Vec3::NEG_Y);
         for i in 0..segs {
             let a0 = (i as f32) * std::f32::consts::TAU / (segs as f32);
             let a1 = ((i + 1) as f32) * std::f32::consts::TAU / (segs as f32);
@@ -121,12 +146,12 @@ impl ColorMeshBuilder {
 
             let mid_ang = (a0 + a1) * 0.5;
             let outward = Vec3::new(mid_ang.cos(), 0.25, mid_ang.sin());
-            self.push_quad_oriented(b0, t0, t1, b1, outward, color);
+            self.push_quad_oriented(b0, t0, t1, b1, outward, Self::lit_color(color, outward));
             if cap_top && r_top > 0.0001 {
-                self.push_tri_oriented(c_top, t1, t0, Vec3::Y, color);
+                self.push_tri_oriented(c_top, t1, t0, Vec3::Y, top_col);
             }
             if r_bottom > 0.0001 {
-                self.push_tri_oriented(c_bot, b0, b1, Vec3::NEG_Y, color);
+                self.push_tri_oriented(c_bot, b0, b1, Vec3::NEG_Y, bot_col);
             }
         }
     }
@@ -150,54 +175,58 @@ impl ColorMeshBuilder {
         let vz = |sx: f32, sy: f32, sz: f32| center + Vec3::new(sx * ix, sy * iy, sz * hz);
 
         // 6 основных граней
-        self.push_quad_oriented(vy(-1.0, 1.0, -1.0), vy(1.0, 1.0, -1.0), vy(1.0, 1.0, 1.0), vy(-1.0, 1.0, 1.0), Vec3::Y, color);
-        self.push_quad_oriented(vy(-1.0, -1.0, 1.0), vy(1.0, -1.0, 1.0), vy(1.0, -1.0, -1.0), vy(-1.0, -1.0, -1.0), Vec3::NEG_Y, color);
-        self.push_quad_oriented(vz(-1.0, -1.0, 1.0), vz(-1.0, 1.0, 1.0), vz(1.0, 1.0, 1.0), vz(1.0, -1.0, 1.0), Vec3::Z, color);
-        self.push_quad_oriented(vz(1.0, -1.0, -1.0), vz(1.0, 1.0, -1.0), vz(-1.0, 1.0, -1.0), vz(-1.0, -1.0, -1.0), Vec3::NEG_Z, color);
-        self.push_quad_oriented(vx(1.0, -1.0, 1.0), vx(1.0, 1.0, 1.0), vx(1.0, 1.0, -1.0), vx(1.0, -1.0, -1.0), Vec3::X, color);
-        self.push_quad_oriented(vx(-1.0, -1.0, -1.0), vx(-1.0, 1.0, -1.0), vx(-1.0, 1.0, 1.0), vx(-1.0, -1.0, 1.0), Vec3::NEG_X, color);
+        self.push_quad_oriented(vy(-1.0, 1.0, -1.0), vy(1.0, 1.0, -1.0), vy(1.0, 1.0, 1.0), vy(-1.0, 1.0, 1.0), Vec3::Y, Self::lit_color(color, Vec3::Y));
+        self.push_quad_oriented(vy(-1.0, -1.0, 1.0), vy(1.0, -1.0, 1.0), vy(1.0, -1.0, -1.0), vy(-1.0, -1.0, -1.0), Vec3::NEG_Y, Self::lit_color(color, Vec3::NEG_Y));
+        self.push_quad_oriented(vz(-1.0, -1.0, 1.0), vz(-1.0, 1.0, 1.0), vz(1.0, 1.0, 1.0), vz(1.0, -1.0, 1.0), Vec3::Z, Self::lit_color(color, Vec3::Z));
+        self.push_quad_oriented(vz(1.0, -1.0, -1.0), vz(1.0, 1.0, -1.0), vz(-1.0, 1.0, -1.0), vz(-1.0, -1.0, -1.0), Vec3::NEG_Z, Self::lit_color(color, Vec3::NEG_Z));
+        self.push_quad_oriented(vx(1.0, -1.0, 1.0), vx(1.0, 1.0, 1.0), vx(1.0, 1.0, -1.0), vx(1.0, -1.0, -1.0), Vec3::X, Self::lit_color(color, Vec3::X));
+        self.push_quad_oriented(vx(-1.0, -1.0, -1.0), vx(-1.0, 1.0, -1.0), vx(-1.0, 1.0, 1.0), vx(-1.0, -1.0, 1.0), Vec3::NEG_X, Self::lit_color(color, Vec3::NEG_X));
 
         // 12 фасок на рёбрах и 8 угловых треугольников
         for sx in [-1.0_f32, 1.0] {
             for sy in [-1.0_f32, 1.0] {
+                let n_edge = Vec3::new(sx, sy, 0.0);
                 self.push_quad_oriented(
                     vx(sx, sy, -1.0),
                     vx(sx, sy, 1.0),
                     vy(sx, sy, 1.0),
                     vy(sx, sy, -1.0),
-                    Vec3::new(sx, sy, 0.0),
-                    color,
+                    n_edge,
+                    Self::lit_color(color, n_edge),
                 );
                 for sz in [-1.0_f32, 1.0] {
+                    let n_corner = Vec3::new(sx, sy, sz);
                     self.push_tri_oriented(
                         vx(sx, sy, sz),
                         vy(sx, sy, sz),
                         vz(sx, sy, sz),
-                        Vec3::new(sx, sy, sz),
-                        color,
+                        n_corner,
+                        Self::lit_color(color, n_corner),
                     );
                 }
             }
             for sz in [-1.0_f32, 1.0] {
+                let n_edge = Vec3::new(sx, 0.0, sz);
                 self.push_quad_oriented(
                     vx(sx, -1.0, sz),
                     vx(sx, 1.0, sz),
                     vz(sx, 1.0, sz),
                     vz(sx, -1.0, sz),
-                    Vec3::new(sx, 0.0, sz),
-                    color,
+                    n_edge,
+                    Self::lit_color(color, n_edge),
                 );
             }
         }
         for sy in [-1.0_f32, 1.0] {
             for sz in [-1.0_f32, 1.0] {
+                let n_edge = Vec3::new(0.0, sy, sz);
                 self.push_quad_oriented(
                     vy(-1.0, sy, sz),
                     vy(1.0, sy, sz),
                     vz(1.0, sy, sz),
                     vz(-1.0, sy, sz),
-                    Vec3::new(0.0, sy, sz),
-                    color,
+                    n_edge,
+                    Self::lit_color(color, n_edge),
                 );
             }
         }
@@ -239,12 +268,12 @@ impl ColorMeshBuilder {
             let p_b1 = b + dir1 * r_b;
 
             let mid = (dir0 + dir1) * 0.5;
-            self.push_quad_oriented(p_a0, p_b0, p_b1, p_a1, mid, color);
+            self.push_quad_oriented(p_a0, p_b0, p_b1, p_a1, mid, Self::lit_color(color, mid));
             if r_a > 0.0001 {
-                self.push_tri_oriented(apex_a, p_a0, p_a1, -dir, color);
+                self.push_tri_oriented(apex_a, p_a0, p_a1, -dir, Self::lit_color(color, -dir));
             }
             if r_b > 0.0001 {
-                self.push_tri_oriented(apex_b, p_b1, p_b0, dir, color);
+                self.push_tri_oriented(apex_b, p_b1, p_b0, dir, Self::lit_color(color, dir));
             }
         }
     }
@@ -285,12 +314,13 @@ impl ColorMeshBuilder {
                 let p11 = pt(u + 1, v + 1);
                 let p01 = pt(u, v + 1);
                 let out = ((p00 + p10 + p11 + p01) * 0.25) - center;
+                let shaded = Self::lit_color(color, out);
                 if u == 0 {
-                    self.push_tri_oriented(p00, p11, p10, out, color);
+                    self.push_tri_oriented(p00, p11, p10, out, shaded);
                 } else if u + 1 == r_cnt {
-                    self.push_tri_oriented(p00, p01, p10, out, color);
+                    self.push_tri_oriented(p00, p01, p10, out, shaded);
                 } else {
-                    self.push_quad_oriented(p00, p01, p11, p10, out, color);
+                    self.push_quad_oriented(p00, p01, p11, p10, out, shaded);
                 }
             }
         }
@@ -312,6 +342,8 @@ impl ColorMeshBuilder {
         let hy = height * 0.5;
         let top_c = center + Vec3::new(0.0, hy, 0.0);
         let bot_c = center - Vec3::new(0.0, hy, 0.0);
+        let top_col = Self::lit_color(color, Vec3::Y);
+        let bot_col = Self::lit_color(side_color, Vec3::NEG_Y);
 
         for i in 0..n {
             let a0 = angle_offset + (i as f32) * std::f32::consts::TAU / (n as f32);
@@ -326,10 +358,10 @@ impl ColorMeshBuilder {
             let b0 = center + p0 - Vec3::Y * hy;
             let b1 = center + p1 - Vec3::Y * hy;
 
-            self.push_tri_oriented(top_c, t1, t0, Vec3::Y, color);
-            self.push_tri_oriented(bot_c, b0, b1, Vec3::NEG_Y, side_color);
+            self.push_tri_oriented(top_c, t1, t0, Vec3::Y, top_col);
+            self.push_tri_oriented(bot_c, b0, b1, Vec3::NEG_Y, bot_col);
             let mid = ((p0 + p1) * 0.5).normalize_or_zero();
-            self.push_quad_oriented(b0, t0, t1, b1, mid, side_color);
+            self.push_quad_oriented(b0, t0, t1, b1, mid, Self::lit_color(side_color, mid));
         }
     }
 
@@ -363,6 +395,217 @@ impl ColorMeshBuilder {
             let out = Vec3::new((c0 + c1) * 0.5, 0.0, (s0 + s1) * 0.5);
             self.push_quad_oriented(ob0, ot0, ot1, ob1, out, color);
         }
+    }
+
+    /// Линейно смешивает два цвета в линейном пространстве.
+    #[inline]
+    pub fn mix_color(a: Color, b: Color, t: f32) -> Color {
+        let la = LinearRgba::from(a);
+        let lb = LinearRgba::from(b);
+        let k = t.clamp(0.0, 1.0);
+        Color::LinearRgba(LinearRgba::new(
+            la.red + (lb.red - la.red) * k,
+            la.green + (lb.green - la.green) * k,
+            la.blue + (lb.blue - la.blue) * k,
+            la.alpha + (lb.alpha - la.alpha) * k,
+        ))
+    }
+
+    /// Осветляет (`factor > 1.0`) или затемняет (`factor < 1.0`) цвет, сохраняя альфу.
+    #[inline]
+    pub fn shade_color(color: Color, factor: f32) -> Color {
+        let l = LinearRgba::from(color);
+        let f = factor.max(0.0);
+        Color::LinearRgba(LinearRgba::new(
+            (l.red * f).clamp(0.0, 1.0),
+            (l.green * f).clamp(0.0, 1.0),
+            (l.blue * f).clamp(0.0, 1.0),
+            l.alpha,
+        ))
+    }
+
+    /// Добавляет верхний купол (полусферу/полуэллипсоид) с закрытым плоским основанием.
+    pub fn push_dome(
+        &mut self,
+        center: Vec3,
+        radii: Vec3,
+        yaw: f32,
+        pitch: f32,
+        roll: f32,
+        rings: usize,
+        sectors: usize,
+        color: Color,
+    ) {
+        let r_cnt = rings.max(2);
+        let s_cnt = sectors.max(5);
+        let rot = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+        let base_c = center;
+        let down = rot * Vec3::NEG_Y;
+
+        let pt = |u_idx: usize, v_idx: usize| -> Vec3 {
+            let theta = (u_idx as f32) * std::f32::consts::FRAC_PI_2 / (r_cnt as f32);
+            let phi = (v_idx as f32) * std::f32::consts::TAU / (s_cnt as f32);
+            let st = theta.sin();
+            let ct = theta.cos();
+            let local = Vec3::new(
+                radii.x * st * phi.cos(),
+                radii.y * ct,
+                radii.z * st * phi.sin(),
+            );
+            center + rot * local
+        };
+
+        for u in 0..r_cnt {
+            for v in 0..s_cnt {
+                let p00 = pt(u, v);
+                let p10 = pt(u + 1, v);
+                let p11 = pt(u + 1, v + 1);
+                let p01 = pt(u, v + 1);
+                let out = ((p00 + p10 + p11 + p01) * 0.25) - center;
+                let shaded = Self::lit_color(color, out);
+                if u == 0 {
+                    self.push_tri_oriented(p00, p11, p10, out, shaded);
+                } else {
+                    self.push_quad_oriented(p00, p01, p11, p10, out, shaded);
+                }
+            }
+        }
+        let bottom_col = Self::shade_color(color, 0.86);
+        for v in 0..s_cnt {
+            let b0 = pt(r_cnt, v);
+            let b1 = pt(r_cnt, v + 1);
+            self.push_tri_oriented(base_c, b0, b1, down, bottom_col);
+        }
+    }
+
+    /// Добавляет гранёный кристалл-бипирамиду (`sides` граней, верх и низ разного оттенка).
+    pub fn push_faceted_gem(
+        &mut self,
+        center: Vec3,
+        radius: f32,
+        height: f32,
+        sides: usize,
+        top_col: Color,
+        bot_col: Color,
+    ) {
+        let n = sides.max(4);
+        let hy = height * 0.5;
+        let top_p = center + Vec3::Y * hy;
+        let bot_p = center - Vec3::Y * hy;
+        for i in 0..n {
+            let a0 = (i as f32) * std::f32::consts::TAU / (n as f32);
+            let a1 = ((i + 1) as f32) * std::f32::consts::TAU / (n as f32);
+            let mid = (a0 + a1) * 0.5;
+            let p0 = center + Vec3::new(a0.cos() * radius, 0.0, a0.sin() * radius);
+            let p1 = center + Vec3::new(a1.cos() * radius, 0.0, a1.sin() * radius);
+            let out_top = Vec3::new(mid.cos(), 0.55, mid.sin());
+            let out_bot = Vec3::new(mid.cos(), -0.55, mid.sin());
+            self.push_tri_oriented(top_p, p1, p0, out_top, top_col);
+            self.push_tri_oriented(bot_p, p0, p1, out_bot, bot_col);
+        }
+    }
+
+    /// Добавляет изогнутую тороидальную дугу (для подковообразных магнитов, ручек, рогов и ободков).
+    pub fn push_torus_arc(
+        &mut self,
+        center: Vec3,
+        major_r: f32,
+        minor_r: f32,
+        start_ang: f32,
+        end_ang: f32,
+        arc_segs: usize,
+        ring_segs: usize,
+        yaw: f32,
+        pitch: f32,
+        roll: f32,
+        color: Color,
+    ) {
+        let a_cnt = arc_segs.max(4);
+        let r_cnt = ring_segs.max(5);
+        let rot = Quat::from_euler(EulerRot::YXZ, yaw, pitch, roll);
+
+        let ring_pt = |ai: usize, ri: usize| -> (Vec3, Vec3) {
+            let t = (ai as f32) / (a_cnt as f32);
+            let u = start_ang + (end_ang - start_ang) * t;
+            let v = (ri as f32) * std::f32::consts::TAU / (r_cnt as f32);
+            let (su, cu) = u.sin_cos();
+            let (sv, cv) = v.sin_cos();
+            let core = Vec3::new(cu * major_r, 0.0, su * major_r);
+            let offset = Vec3::new(cu * cv * minor_r, sv * minor_r, su * cv * minor_r);
+            (center + rot * (core + offset), rot * offset)
+        };
+
+        for ai in 0..a_cnt {
+            for ri in 0..r_cnt {
+                let (p00, n00) = ring_pt(ai, ri);
+                let (p10, n10) = ring_pt(ai + 1, ri);
+                let (p11, n11) = ring_pt(ai + 1, ri + 1);
+                let (p01, n01) = ring_pt(ai, ri + 1);
+                let out = n00 + n10 + n11 + n01;
+                self.push_quad_oriented(p00, p01, p11, p10, out, Self::lit_color(color, out));
+            }
+        }
+
+        // Закрываем торцы дуги
+        let cap_col = Self::shade_color(color, 0.90);
+        for &(ai, dir_sign) in &[(0usize, -1.0_f32), (a_cnt, 1.0_f32)] {
+            let u = if ai == 0 { start_ang } else { end_ang };
+            let (su, cu) = u.sin_cos();
+            let cap_c = center + rot * Vec3::new(cu * major_r, 0.0, su * major_r);
+            let tangent = rot * Vec3::new(-su * dir_sign, 0.0, cu * dir_sign);
+            for ri in 0..r_cnt {
+                let (p0, _) = ring_pt(ai, ri);
+                let (p1, _) = ring_pt(ai, ri + 1);
+                self.push_tri_oriented(cap_c, p0, p1, tangent, cap_col);
+            }
+        }
+    }
+
+    /// Добавляет скульптурный изогнутый лепесток / лист пальмы с центральной жилкой и градиентом оттенка.
+    pub fn push_petal_blade(
+        &mut self,
+        base: Vec3,
+        yaw: f32,
+        length: f32,
+        width: f32,
+        arch_y: f32,
+        tip_dip_y: f32,
+        base_col: Color,
+        tip_col: Color,
+    ) {
+        let dir = Vec3::new(yaw.cos(), 0.0, yaw.sin());
+        let side = Vec3::new(-yaw.sin(), 0.0, yaw.cos());
+        let hw = width * 0.5;
+        let thick = (width * 0.09).max(0.008);
+
+        let b_mid = base + dir * (length * 0.06);
+        let m_l = base + dir * (length * 0.48) + Vec3::Y * arch_y - side * hw;
+        let m_c = base + dir * (length * 0.50) + Vec3::Y * (arch_y + thick);
+        let m_r = base + dir * (length * 0.48) + Vec3::Y * arch_y + side * hw;
+        let f_l = base + dir * (length * 0.80) + Vec3::Y * (arch_y * 0.65 + tip_dip_y * 0.35) - side * (hw * 0.62);
+        let f_c = base + dir * (length * 0.82) + Vec3::Y * (arch_y * 0.68 + tip_dip_y * 0.35 + thick * 0.7);
+        let f_r = base + dir * (length * 0.80) + Vec3::Y * (arch_y * 0.65 + tip_dip_y * 0.35) + side * (hw * 0.62);
+        let tip = base + dir * length + Vec3::Y * tip_dip_y;
+
+        let mid_col = Self::mix_color(base_col, tip_col, 0.52);
+        let under_base = Self::shade_color(base_col, 0.80);
+        let under_tip = Self::shade_color(tip_col, 0.84);
+
+        // Верхняя сторона с центральной складкой
+        self.push_tri_oriented(b_mid, m_l, m_c, Vec3::Y, base_col);
+        self.push_tri_oriented(b_mid, m_c, m_r, Vec3::Y, base_col);
+        self.push_quad_oriented(m_l, f_l, f_c, m_c, Vec3::Y, mid_col);
+        self.push_quad_oriented(m_c, f_c, f_r, m_r, Vec3::Y, mid_col);
+        self.push_tri_oriented(f_l, tip, f_c, Vec3::Y, tip_col);
+        self.push_tri_oriented(f_c, tip, f_r, Vec3::Y, tip_col);
+
+        // Нижняя сторона для объёма при любом угле камеры
+        self.push_tri_oriented(b_mid, m_c, m_l, Vec3::NEG_Y, under_base);
+        self.push_tri_oriented(b_mid, m_r, m_c, Vec3::NEG_Y, under_base);
+        self.push_quad_oriented(m_l, m_c, f_c, f_l, Vec3::NEG_Y, under_base);
+        self.push_quad_oriented(m_c, m_r, f_r, f_c, Vec3::NEG_Y, under_base);
+        self.push_tri_oriented(f_l, f_c, tip, Vec3::NEG_Y, under_tip);
+        self.push_tri_oriented(f_c, f_r, tip, Vec3::NEG_Y, under_tip);
     }
 
     /// Собирает готовый `Mesh` с `ATTRIBUTE_POSITION`, `ATTRIBUTE_NORMAL`, `ATTRIBUTE_COLOR`.

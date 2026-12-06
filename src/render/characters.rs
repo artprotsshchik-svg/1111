@@ -71,8 +71,26 @@ pub fn build_equipped_tool_mesh(catalog: &GameCatalog, tool_id: ToolId) -> Mesh 
         .map(|t| parse_theme_color_or(&t.handle_color, Color::srgb_u8(0x92, 0x40, 0x0E)))
         .unwrap_or(Color::srgb_u8(0x92, 0x40, 0x0E));
 
-    // Рукоять, навершие, гарда и перчатка кисти руки (захват)
+    // Рукоять с кожаными витками, латунной муфтой, навершием и перчаткой кисти руки
     mb.push_tapered_cylinder(Vec2::ZERO, 0.0, 26.0 * s, 2.5 * s, 2.1 * s, 14, handle_col, true);
+    for grip_y in [8.5 * s, 12.0 * s, 15.5 * s] {
+        mb.push_ring_band(
+            Vec3::new(0.0, grip_y, 0.0),
+            2.15 * s,
+            2.75 * s,
+            1.4 * s,
+            12,
+            THEME.characters.leather_dark,
+        );
+    }
+    mb.push_ring_band(
+        Vec3::new(0.0, 22.8 * s, 0.0),
+        2.05 * s,
+        3.05 * s,
+        1.8 * s,
+        14,
+        THEME.characters.brass_trim,
+    );
     mb.push_oriented_ellipsoid(
         Vec3::new(0.0, -0.5 * s, 0.0),
         Vec3::splat(3.1 * s),
@@ -99,85 +117,215 @@ pub fn build_equipped_tool_mesh(catalog: &GameCatalog, tool_id: ToolId) -> Mesh 
         10,
         THEME.characters.player_skin,
     );
+    // Большой палец перчатки, обхватывающий рукоять
+    mb.push_capsule_segment(
+        Vec3::new(2.2 * s, 5.4 * s, 1.8 * s),
+        Vec3::new(0.6 * s, 7.6 * s, 2.8 * s),
+        1.25 * s,
+        1.05 * s,
+        8,
+        THEME.characters.player_skin_shade,
+    );
 
     match tool_id {
         ToolId::Scoop | ToolId::SuperScooper => {
             let sz = if tool_id == ToolId::SuperScooper { 12.2 * s } else { 8.8 * s };
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 28.0 * s, 0.0), Vec3::new(sz, sz * 0.78, sz * 0.56), 0.0, 0.0, 0.0, 4, 16, body_col);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 28.5 * s, 2.2 * s), Vec3::new(sz * 0.68, sz * 0.52, sz * 0.30), 0.0, 0.0, 0.0, 3, 12, darken(body_col, 0.78));
-            mb.push_ring_band(Vec3::new(0.0, 26.0 * s, 0.0), sz * 0.34, sz * 0.54, 2.1 * s, 16, darken(body_col, 0.85));
-            if tool_id == ToolId::SuperScooper {
-                mb.push_oriented_ellipsoid(Vec3::new(0.0, 20.0 * s, 3.0 * s), Vec3::splat(3.0 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFA, 0xCC, 0x15));
+            mb.push_dome(
+                Vec3::new(0.0, 28.0 * s, -0.8 * s),
+                Vec3::new(sz, sz * 0.82, sz * 0.62),
+                0.0,
+                -std::f32::consts::FRAC_PI_2,
+                0.0,
+                4,
+                16,
+                body_col,
+            );
+            mb.push_oriented_ellipsoid(
+                Vec3::new(0.0, 28.5 * s, 1.8 * s),
+                Vec3::new(sz * 0.70, sz * 0.54, sz * 0.28),
+                0.0,
+                0.0,
+                0.0,
+                3,
+                12,
+                darken(body_col, 0.74),
+            );
+            mb.push_ring_band(Vec3::new(0.0, 25.4 * s, 0.0), sz * 0.34, sz * 0.56, 2.2 * s, 16, THEME.characters.metal_trim);
+            for rx in [-3.4 * s, 3.4 * s] {
+                mb.push_oriented_ellipsoid(Vec3::new(rx, 24.4 * s, 2.0 * s), Vec3::splat(1.0 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.brass_trim);
             }
-        }
-        ToolId::Rake => {
-            mb.push_beveled_box(Vec3::new(0.0, 26.5 * s, 0.0), Vec3::new(26.5 * s, 5.2 * s, 5.8 * s), 1.0 * s, body_col);
-            for t in [-10.0_f32, -5.0, 0.0, 5.0, 10.0] {
-                mb.push_capsule_segment(
-                    Vec3::new(t * s, 28.8 * s, 0.0),
-                    Vec3::new(t * s, 36.5 * s, 1.2 * s),
-                    1.6 * s,
-                    0.7 * s,
-                    10,
-                    Color::srgb_u8(0xE2, 0xE8, 0xF0),
+            if tool_id == ToolId::SuperScooper {
+                mb.push_faceted_gem(
+                    Vec3::new(0.0, 20.6 * s, 2.8 * s),
+                    2.6 * s,
+                    4.2 * s,
+                    6,
+                    THEME.characters.hive_lantern_glow,
+                    THEME.characters.brass_trim,
                 );
             }
         }
+        ToolId::Rake => {
+            mb.push_beveled_box(Vec3::new(0.0, 26.5 * s, 0.0), Vec3::new(27.5 * s, 5.2 * s, 5.8 * s), 1.0 * s, body_col);
+            // Диагональные подпорки грабель и заклёпки
+            for side in [-1.0_f32, 1.0] {
+                mb.push_capsule_segment(
+                    Vec3::new(0.0, 19.5 * s, 0.0),
+                    Vec3::new(side * 9.5 * s, 26.0 * s, 0.0),
+                    1.2 * s,
+                    1.1 * s,
+                    8,
+                    THEME.characters.brass_trim,
+                );
+                mb.push_oriented_ellipsoid(Vec3::new(side * 12.0 * s, 26.5 * s, 2.8 * s), Vec3::splat(1.1 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.brass_trim);
+            }
+            for t in [-10.5_f32, -5.25, 0.0, 5.25, 10.5] {
+                let mid = Vec3::new(t * s, 32.8 * s, 0.6 * s);
+                mb.push_capsule_segment(Vec3::new(t * s, 28.6 * s, 0.0), mid, 1.65 * s, 1.2 * s, 10, Color::srgb_u8(0xE2, 0xE8, 0xF0));
+                mb.push_capsule_segment(mid, Vec3::new(t * s, 37.8 * s, 3.0 * s), 1.2 * s, 0.45 * s, 8, THEME.characters.metal_trim);
+            }
+        }
         ToolId::Clippers => {
-            mb.push_capsule_segment(Vec3::new(-1.8 * s, 24.0 * s, 0.0), Vec3::new(-5.5 * s, 37.5 * s, 0.0), 2.3 * s, 0.7 * s, 10, body_col);
-            mb.push_capsule_segment(Vec3::new(1.8 * s, 24.0 * s, 0.0), Vec3::new(5.5 * s, 37.5 * s, 0.0), 2.3 * s, 0.7 * s, 10, body_col);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 24.0 * s, 1.8 * s), Vec3::splat(3.3 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xF8, 0xFA, 0xFC));
+            // Двойные кольца рукояток + кованые скошенные лезвия ножниц и латунный шарнир
+            for side in [-1.0_f32, 1.0] {
+                mb.push_torus_arc(
+                    Vec3::new(side * 4.2 * s, 20.5 * s, 0.0),
+                    2.6 * s,
+                    0.95 * s,
+                    0.0,
+                    std::f32::consts::TAU,
+                    12,
+                    6,
+                    0.0,
+                    std::f32::consts::FRAC_PI_2,
+                    0.0,
+                    THEME.characters.brass_trim,
+                );
+                mb.push_capsule_segment(Vec3::new(side * 2.0 * s, 23.8 * s, 0.0), Vec3::new(side * 6.2 * s, 33.5 * s, 0.0), 2.5 * s, 1.6 * s, 10, body_col);
+                mb.push_capsule_segment(Vec3::new(side * 6.2 * s, 33.5 * s, 0.0), Vec3::new(side * 2.8 * s, 40.5 * s, 0.0), 1.6 * s, 0.4 * s, 10, Color::srgb_u8(0xF8, 0xFA, 0xFC));
+            }
+            mb.push_tapered_cylinder(Vec2::ZERO, 23.0 * s, 25.0 * s, 2.9 * s, 2.9 * s, 12, THEME.characters.brass_trim, true);
         }
         ToolId::Magnet | ToolId::ElectroMagnet => {
             let r = if tool_id == ToolId::ElectroMagnet { 9.8 * s } else { 8.8 * s };
-            let tip_col = if tool_id == ToolId::ElectroMagnet {
+            let is_electro = tool_id == ToolId::ElectroMagnet;
+            let tip_col = if is_electro {
                 Color::srgb_u8(0xFA, 0xCC, 0x15)
             } else {
-                Color::srgb_u8(0xF1, 0xF5, 0xF9)
+                THEME.characters.magnet_tips
             };
-            mb.push_beveled_box(Vec3::new(0.0, 32.0 * s, 0.0), Vec3::new(r * 2.0, 5.4 * s, 5.2 * s), 1.0 * s, body_col);
-            mb.push_capsule_segment(Vec3::new(-r * 0.78, 30.5 * s, 0.0), Vec3::new(-r * 0.78, 22.0 * s, 0.0), 2.7 * s, 2.7 * s, 10, body_col);
-            mb.push_capsule_segment(Vec3::new(r * 0.78, 30.5 * s, 0.0), Vec3::new(r * 0.78, 22.0 * s, 0.0), 2.7 * s, 2.7 * s, 10, body_col);
-            mb.push_beveled_box(Vec3::new(-r * 0.78, 20.0 * s, 0.0), Vec3::new(6.4 * s, 5.2 * s, 5.6 * s), 0.9 * s, tip_col);
-            mb.push_beveled_box(Vec3::new(r * 0.78, 20.0 * s, 0.0), Vec3::new(6.4 * s, 5.2 * s, 5.6 * s), 0.9 * s, tip_col);
+            // Плавная подковообразная дуга магнита (`push_torus_arc`)
+            mb.push_torus_arc(
+                Vec3::new(0.0, 29.0 * s, 0.0),
+                r * 0.78,
+                2.75 * s,
+                0.0,
+                std::f32::consts::PI,
+                14,
+                8,
+                0.0,
+                std::f32::consts::FRAC_PI_2,
+                0.0,
+                body_col,
+            );
+            for side in [-1.0_f32, 1.0] {
+                mb.push_capsule_segment(Vec3::new(side * r * 0.78, 29.0 * s, 0.0), Vec3::new(side * r * 0.78, 21.5 * s, 0.0), 2.75 * s, 2.75 * s, 10, body_col);
+                mb.push_beveled_box(Vec3::new(side * r * 0.78, 19.6 * s, 0.0), Vec3::new(6.4 * s, 5.2 * s, 5.6 * s), 0.9 * s, tip_col);
+                if is_electro {
+                    // Медные индукционные обмотки
+                    for cy in [24.2 * s, 26.8 * s] {
+                        mb.push_ring_band(Vec3::new(side * r * 0.78, cy, 0.0), 2.7 * s, 3.45 * s, 1.3 * s, 12, THEME.characters.copper_coil);
+                    }
+                }
+            }
+            if is_electro {
+                mb.push_capsule_segment(
+                    Vec3::new(-r * 0.56, 19.5 * s, 0.0),
+                    Vec3::new(0.0, 17.6 * s, 1.2 * s),
+                    0.95 * s,
+                    0.95 * s,
+                    6,
+                    THEME.characters.crystal_cyan,
+                );
+                mb.push_capsule_segment(
+                    Vec3::new(0.0, 17.6 * s, 1.2 * s),
+                    Vec3::new(r * 0.56, 19.5 * s, 0.0),
+                    0.95 * s,
+                    0.95 * s,
+                    6,
+                    THEME.characters.crystal_cyan,
+                );
+                mb.push_faceted_gem(Vec3::new(0.0, 17.6 * s, 1.2 * s), 2.2 * s, 3.6 * s, 6, THEME.characters.hive_lantern_glow, THEME.characters.crystal_cyan);
+            }
         }
         ToolId::Vacuum => {
-            mb.push_tapered_cylinder(Vec2::ZERO, 16.0 * s, 27.0 * s, 6.4 * s, 6.4 * s, 16, body_col, true);
-            mb.push_tapered_cylinder(Vec2::ZERO, 27.0 * s, 38.5 * s, 5.6 * s, 10.8 * s, 16, THEME.characters.vacuum_nozzle, true);
-            mb.push_ring_band(Vec3::new(0.0, 27.0 * s, 0.0), 5.8 * s, 7.6 * s, 2.0 * s, 16, darken(body_col, 0.8));
+            mb.push_tapered_cylinder(Vec2::ZERO, 15.5 * s, 27.0 * s, 6.8 * s, 6.4 * s, 16, body_col, true);
+            mb.push_tapered_cylinder(Vec2::ZERO, 27.0 * s, 39.2 * s, 5.8 * s, 11.4 * s, 16, THEME.characters.vacuum_nozzle, true);
+            for ry in [18.5 * s, 22.5 * s, 27.0 * s] {
+                mb.push_ring_band(Vec3::new(0.0, ry, 0.0), 6.1 * s, 7.6 * s, 1.6 * s, 16, THEME.characters.metal_trim);
+            }
+            mb.push_ring_band(Vec3::new(0.0, 39.0 * s, 0.0), 9.6 * s, 12.2 * s, 1.8 * s, 18, THEME.characters.brass_trim);
+            // Боковой манометр давления
+            mb.push_oriented_ellipsoid(Vec3::new(6.8 * s, 22.0 * s, 0.0), Vec3::new(1.6 * s, 3.2 * s, 3.2 * s), 0.0, 0.0, 0.0, 3, 10, THEME.characters.brass_trim);
+            mb.push_oriented_ellipsoid(Vec3::new(7.9 * s, 22.0 * s, 0.0), Vec3::new(0.8 * s, 2.2 * s, 2.2 * s), 0.0, 0.0, 0.0, 2, 8, Color::WHITE);
         }
         ToolId::Pulsar => {
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 29.0 * s, 0.0), Vec3::splat(11.2 * s), 0.0, 0.0, 0.0, 5, 18, body_col);
-            mb.push_ring_band(Vec3::new(0.0, 29.0 * s, 0.0), 11.2 * s, 14.2 * s, 2.6 * s, 22, Color::WHITE);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 29.0 * s, 10.2 * s), Vec3::splat(3.6 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFE, 0xF0, 0x8A));
+            mb.push_faceted_gem(Vec3::new(0.0, 29.0 * s, 0.0), 9.2 * s, 16.5 * s, 8, Color::srgb_u8(0xFE, 0xF0, 0x8A), body_col);
+            mb.push_torus_arc(Vec3::new(0.0, 29.0 * s, 0.0), 12.8 * s, 1.55 * s, 0.0, std::f32::consts::TAU, 20, 7, 0.2, 0.45, 0.35, Color::WHITE);
+            mb.push_torus_arc(Vec3::new(0.0, 29.0 * s, 0.0), 12.8 * s, 1.55 * s, 0.0, std::f32::consts::TAU, 20, 7, -0.3, -0.55, -0.35, THEME.characters.crystal_cyan);
+            for (ox, oz) in [(-11.8 * s, 3.5 * s), (11.8 * s, -3.5 * s)] {
+                mb.push_oriented_ellipsoid(Vec3::new(ox, 29.0 * s, oz), Vec3::splat(2.8 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFE, 0xF0, 0x8A));
+            }
         }
         ToolId::HoneyDipper | ToolId::PorcelainDipper => {
             let is_porcelain = tool_id == ToolId::PorcelainDipper;
-            mb.push_tapered_cylinder(Vec2::ZERO, 20.0 * s, 36.5 * s, 8.8 * s, 8.8 * s, 16, body_col, true);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 36.5 * s, 0.0), Vec3::new(8.6 * s, 3.8 * s, 8.6 * s), 0.0, 0.0, 0.0, 3, 14, body_col);
+            mb.push_tapered_cylinder(Vec2::ZERO, 20.0 * s, 36.8 * s, 8.6 * s, 8.6 * s, 16, body_col, true);
+            mb.push_dome(Vec3::new(0.0, 36.6 * s, 0.0), Vec3::new(8.6 * s, 4.4 * s, 8.6 * s), 0.0, 0.0, 0.0, 3, 14, body_col);
             let groove = if is_porcelain {
                 Color::srgb_u8(0xCB, 0xD5, 0xE1)
             } else {
-                Color::srgb_u8(0x92, 0x40, 0x0E)
+                THEME.characters.leather_light
             };
-            mb.push_tapered_cylinder(Vec2::ZERO, 24.5 * s, 27.0 * s, 9.6 * s, 9.6 * s, 16, groove, false);
-            mb.push_tapered_cylinder(Vec2::ZERO, 30.0 * s, 32.5 * s, 9.6 * s, 9.6 * s, 16, groove, false);
+            for gy in [22.6 * s, 26.4 * s, 30.2 * s, 34.0 * s] {
+                mb.push_torus_arc(Vec3::new(0.0, gy, 0.0), 8.6 * s, 1.45 * s, 0.0, std::f32::consts::TAU, 18, 6, 0.0, 0.0, 0.0, groove);
+            }
+            // Свисающая глянцевая капля мёда сбоку
+            mb.push_capsule_segment(Vec3::new(7.8 * s, 32.0 * s, 3.5 * s), Vec3::new(8.8 * s, 24.5 * s, 4.0 * s), 1.6 * s, 1.1 * s, 8, THEME.world.hive_honey);
+            mb.push_oriented_ellipsoid(Vec3::new(8.8 * s, 23.4 * s, 4.0 * s), Vec3::new(2.2 * s, 2.9 * s, 2.2 * s), 0.0, 0.0, 0.0, 3, 10, THEME.characters.hive_lantern_glow);
             if is_porcelain {
-                mb.push_beveled_box(Vec3::new(0.0, 19.5 * s, 0.0), Vec3::new(9.8 * s, 4.2 * s, 9.8 * s), 0.9 * s, Color::srgb_u8(0xFA, 0xCC, 0x15));
-                mb.push_ring_band(Vec3::new(0.0, 36.2 * s, 0.0), 7.0 * s, 9.1 * s, 1.8 * s, 16, Color::srgb_u8(0xFA, 0xCC, 0x15));
+                mb.push_beveled_box(Vec3::new(0.0, 19.5 * s, 0.0), Vec3::new(10.6 * s, 4.2 * s, 10.6 * s), 0.9 * s, THEME.characters.brass_trim);
+                mb.push_ring_band(Vec3::new(0.0, 36.2 * s, 0.0), 7.0 * s, 9.4 * s, 1.8 * s, 16, THEME.characters.brass_trim);
             }
         }
         ToolId::BubbleWand => {
-            mb.push_beveled_box(Vec3::new(0.0, 21.0 * s, 0.0), Vec3::new(8.2 * s, 4.6 * s, 5.2 * s), 0.8 * s, Color::srgb_u8(0xFA, 0xCC, 0x15));
-            mb.push_ring_band(Vec3::new(0.0, 31.0 * s, 0.0), 7.4 * s, 10.4 * s, 3.2 * s, 24, body_col);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 31.0 * s, 0.0), Vec3::new(7.2 * s, 7.2 * s, 1.5 * s), 0.0, 0.0, 0.0, 3, 14, Color::srgba(186.0 / 255.0, 230.0 / 255.0, 253.0 / 255.0, 0.72));
-            mb.push_oriented_ellipsoid(Vec3::new(8.8 * s, 37.5 * s, 1.6 * s), Vec3::splat(2.1 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xE0, 0xF2, 0xFE));
-            mb.push_oriented_ellipsoid(Vec3::new(-8.2 * s, 25.0 * s, 1.6 * s), Vec3::splat(1.7 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xBA, 0xE6, 0xFD));
+            mb.push_star_prism(Vec3::new(0.0, 21.0 * s, 0.0), 10, 6.2 * s, 3.4 * s, 3.2 * s, 0.0, THEME.characters.brass_trim, darken(THEME.characters.brass_trim, 0.8));
+            mb.push_torus_arc(
+                Vec3::new(0.0, 31.2 * s, 0.0),
+                8.8 * s,
+                1.9 * s,
+                0.0,
+                std::f32::consts::TAU,
+                22,
+                8,
+                0.0,
+                std::f32::consts::FRAC_PI_2,
+                0.0,
+                body_col,
+            );
+            mb.push_oriented_ellipsoid(Vec3::new(0.0, 31.2 * s, 0.0), Vec3::new(7.4 * s, 7.4 * s, 1.4 * s), 0.0, 0.0, 0.0, 3, 14, THEME.characters.bee_bubble_tint);
+            for (bx, by, bz, br) in [
+                (9.2 * s, 38.2 * s, 1.8 * s, 2.3 * s),
+                (-8.6 * s, 25.0 * s, 1.6 * s, 1.8 * s),
+                (4.8 * s, 43.2 * s, -1.2 * s, 1.5 * s),
+                (-5.6 * s, 39.8 * s, 2.2 * s, 1.4 * s),
+            ] {
+                mb.push_oriented_ellipsoid(Vec3::new(bx, by, bz), Vec3::splat(br), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xE0, 0xF2, 0xFE));
+            }
         }
         ToolId::Scythe | ToolId::DarkScythe => {
             let is_dark = tool_id == ToolId::DarkScythe;
             let collar = if is_dark {
-                Color::srgb_u8(0xFA, 0xCC, 0x15)
+                THEME.characters.brass_trim
             } else {
                 Color::srgb_u8(0x47, 0x55, 0x69)
             };
@@ -186,64 +334,78 @@ pub fn build_equipped_tool_mesh(catalog: &GameCatalog, tool_id: ToolId) -> Mesh 
             } else {
                 Color::srgb_u8(0xFE, 0xF0, 0x8A)
             };
-            mb.push_beveled_box(Vec3::new(0.0, 24.0 * s, 0.0), Vec3::new(8.2 * s, 5.2 * s, 5.2 * s), 0.9 * s, collar);
-            // Изогнутое лезвие из 3 плавных сегментов
-            mb.push_capsule_segment(Vec3::new(1.0 * s, 26.5 * s, 0.0), Vec3::new(11.5 * s, 28.5 * s, 0.0), 2.8 * s, 2.3 * s, 10, body_col);
-            mb.push_capsule_segment(Vec3::new(11.5 * s, 28.5 * s, 0.0), Vec3::new(20.0 * s, 24.5 * s, 0.0), 2.3 * s, 1.6 * s, 10, body_col);
-            mb.push_capsule_segment(Vec3::new(20.0 * s, 24.5 * s, 0.0), Vec3::new(22.5 * s, 15.5 * s, 0.0), 1.6 * s, 0.4 * s, 10, edge);
-            mb.push_capsule_segment(Vec3::new(4.0 * s, 29.0 * s, 0.0), Vec3::new(18.5 * s, 27.5 * s, 0.0), 1.1 * s, 0.7 * s, 8, edge);
+            // Рогатая гарда + навершие-кристалл + многосегментный полумесяц косы
+            mb.push_beveled_box(Vec3::new(0.0, 24.0 * s, 0.0), Vec3::new(10.6 * s, 5.2 * s, 5.6 * s), 0.9 * s, collar);
+            mb.push_faceted_gem(Vec3::new(0.0, -2.8 * s, 0.0), 2.5 * s, 4.4 * s, 6, edge, body_col);
+            mb.push_capsule_segment(Vec3::new(0.8 * s, 26.2 * s, 0.0), Vec3::new(9.5 * s, 28.8 * s, 0.0), 3.0 * s, 2.5 * s, 10, body_col);
+            mb.push_capsule_segment(Vec3::new(9.5 * s, 28.8 * s, 0.0), Vec3::new(17.5 * s, 26.5 * s, 0.0), 2.5 * s, 2.0 * s, 10, body_col);
+            mb.push_capsule_segment(Vec3::new(17.5 * s, 26.5 * s, 0.0), Vec3::new(22.2 * s, 20.0 * s, 0.0), 2.0 * s, 1.3 * s, 10, body_col);
+            mb.push_capsule_segment(Vec3::new(22.2 * s, 20.0 * s, 0.0), Vec3::new(23.2 * s, 12.2 * s, 0.0), 1.3 * s, 0.35 * s, 10, edge);
+            mb.push_capsule_segment(Vec3::new(3.5 * s, 29.4 * s, 0.0), Vec3::new(18.8 * s, 28.2 * s, 0.0), 1.15 * s, 0.7 * s, 8, edge);
+            if is_dark {
+                mb.push_faceted_gem(Vec3::new(0.0, 24.0 * s, 3.1 * s), 2.4 * s, 4.4 * s, 6, Color::srgb_u8(0xFB, 0x71, 0x85), Color::srgb_u8(0x9F, 0x12, 0x39));
+            }
         }
         ToolId::PetalWand => {
-            mb.push_tapered_cylinder(Vec2::ZERO, 21.0 * s, 26.0 * s, 3.0 * s, 5.2 * s, 10, Color::srgb_u8(0xFA, 0xCC, 0x15), true);
+            mb.push_tapered_cylinder(Vec2::ZERO, 21.0 * s, 26.2 * s, 3.0 * s, 5.4 * s, 12, THEME.characters.brass_trim, true);
             for side in [-1.0_f32, 1.0] {
-                mb.push_oriented_ellipsoid(
-                    Vec3::new(side * 6.0 * s, 23.0 * s, 0.0),
-                    Vec3::new(4.8 * s, 1.7 * s, 2.2 * s),
-                    0.0,
-                    0.0,
-                    -side * 0.45,
-                    2,
-                    8,
-                    Color::srgb_u8(0x22, 0xC5, 0x5E),
+                mb.push_petal_blade(
+                    Vec3::new(side * 2.5 * s, 23.2 * s, 0.0),
+                    if side > 0.0 { 0.2 } else { std::f32::consts::PI - 0.2 },
+                    8.5 * s,
+                    4.2 * s,
+                    1.6 * s,
+                    -0.8 * s,
+                    Color::srgb_u8(0x16, 0xA3, 0x4A),
+                    Color::srgb_u8(0x4A, 0xDE, 0x80),
                 );
             }
             for i in 0..5usize {
                 let a = (i as f32) * std::f32::consts::TAU / 5.0;
-                let col = if i % 2 == 0 {
-                    body_col
-                } else {
+                let tip_c = if i % 2 == 0 {
                     Color::srgb_u8(0xFB, 0xCF, 0xE8)
+                } else {
+                    Color::WHITE
                 };
-                mb.push_oriented_ellipsoid(
-                    Vec3::new(a.cos() * 8.4 * s, 30.0 * s + a.sin() * 8.4 * s, 0.0),
-                    Vec3::new(5.8 * s, 3.5 * s, 2.9 * s),
-                    0.0,
-                    0.0,
+                mb.push_petal_blade(
+                    Vec3::new(0.0, 28.8 * s, 0.0),
                     a,
-                    3,
-                    12,
-                    col,
+                    12.5 * s,
+                    6.2 * s,
+                    3.2 * s,
+                    1.0 * s,
+                    body_col,
+                    tip_c,
                 );
             }
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 30.0 * s, 1.0 * s), Vec3::splat(4.6 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0xFE, 0xF0, 0x8A));
+            mb.push_dome(Vec3::new(0.0, 29.4 * s, 0.0), Vec3::splat(4.6 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0xFE, 0xF0, 0x8A));
         }
         ToolId::TidePopper => {
-            mb.push_beveled_box(Vec3::new(0.0, 27.0 * s, 0.0), Vec3::new(16.5 * s, 15.5 * s, 8.4 * s), 1.6 * s, body_col);
-            mb.push_beveled_box(Vec3::new(0.0, 27.0 * s, 3.8 * s), Vec3::new(10.2 * s, 8.2 * s, 2.2 * s), 0.7 * s, Color::srgb_u8(0x38, 0xBD, 0xF8));
+            mb.push_beveled_box(Vec3::new(0.0, 27.0 * s, 0.0), Vec3::new(17.5 * s, 15.5 * s, 8.6 * s), 1.6 * s, body_col);
+            mb.push_faceted_gem(Vec3::new(0.0, 27.0 * s, 4.4 * s), 4.6 * s, 7.2 * s, 6, Color::srgb_u8(0xBA, 0xE6, 0xFD), Color::srgb_u8(0x02, 0x84, 0xC7));
             for side in [-1.0_f32, 1.0] {
-                mb.push_oriented_ellipsoid(Vec3::new(side * 9.5 * s, 27.0 * s, 0.0), Vec3::new(2.2 * s, 5.2 * s, 2.0 * s), 0.0, 0.0, -side * 0.25, 2, 8, Color::srgb_u8(0x7D, 0xD3, 0xFC));
+                mb.push_oriented_ellipsoid(Vec3::new(side * 10.5 * s, 27.0 * s, 0.0), Vec3::new(2.4 * s, 6.2 * s, 2.2 * s), 0.0, 0.0, -side * 0.30, 3, 8, THEME.characters.crystal_cyan);
             }
-            for (ox, h) in [(-7.0 * s, 10.5 * s), (0.0, 14.5 * s), (7.0 * s, 10.5 * s)] {
-                mb.push_tapered_cylinder(Vec2::new(ox, 0.0), 34.0 * s, 34.0 * s + h, 3.5 * s, 0.4 * s, 10, Color::srgb_u8(0xBA, 0xE6, 0xFD), true);
+            for (ox, h) in [(-7.4 * s, 11.5 * s), (0.0, 16.0 * s), (7.4 * s, 11.5 * s)] {
+                mb.push_tapered_cylinder(Vec2::new(ox, 0.0), 34.0 * s, 34.0 * s + h, 3.6 * s, 0.4 * s, 10, Color::srgb_u8(0xBA, 0xE6, 0xFD), true);
             }
         }
         ToolId::Gummyballer => {
-            mb.push_beveled_box(Vec3::new(0.0, 25.0 * s, 0.0), Vec3::new(13.5 * s, 12.2 * s, 9.2 * s), 1.5 * s, Color::srgb_u8(0xC0, 0x26, 0xD3));
-            mb.push_ring_band(Vec3::new(0.0, 30.8 * s, 0.0), 5.6 * s, 7.6 * s, 1.8 * s, 14, Color::srgb_u8(0xFA, 0xCC, 0x15));
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 36.0 * s, 0.0), Vec3::splat(9.2 * s), 0.0, 0.0, 0.0, 4, 16, body_col);
-            mb.push_oriented_ellipsoid(Vec3::new(-3.2 * s, 38.0 * s, 6.4 * s), Vec3::splat(2.9 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFD, 0xE0, 0x47));
-            mb.push_oriented_ellipsoid(Vec3::new(3.5 * s, 34.5 * s, 6.4 * s), Vec3::splat(2.4 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0x2D, 0xD4, 0xBF));
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 42.5 * s, 4.2 * s), Vec3::splat(2.2 * s), 0.0, 0.0, 0.0, 3, 8, Color::srgb_u8(0x38, 0xBD, 0xF8));
+            mb.push_beveled_box(Vec3::new(0.0, 25.0 * s, 0.0), Vec3::new(14.0 * s, 12.4 * s, 9.6 * s), 1.5 * s, Color::srgb_u8(0xC0, 0x26, 0xD3));
+            // Монетоприёмник и поворотная ручка автомата жвачки
+            mb.push_beveled_box(Vec3::new(0.0, 24.5 * s, 5.0 * s), Vec3::new(4.8 * s, 6.0 * s, 1.6 * s), 0.4 * s, THEME.characters.metal_trim);
+            mb.push_torus_arc(Vec3::new(7.4 * s, 25.0 * s, 0.0), 2.4 * s, 0.8 * s, 0.0, std::f32::consts::TAU, 10, 6, 0.0, 0.0, std::f32::consts::FRAC_PI_2, THEME.characters.brass_trim);
+            mb.push_ring_band(Vec3::new(0.0, 30.8 * s, 0.0), 5.6 * s, 7.8 * s, 1.8 * s, 14, THEME.characters.brass_trim);
+            mb.push_oriented_ellipsoid(Vec3::new(0.0, 36.2 * s, 0.0), Vec3::splat(9.5 * s), 0.0, 0.0, 0.0, 4, 16, body_col);
+            for (gx, gy, gz, gr, gc) in [
+                (-3.4 * s, 38.2 * s, 6.4 * s, 2.9 * s, Color::srgb_u8(0xFD, 0xE0, 0x47)),
+                (3.6 * s, 34.6 * s, 6.4 * s, 2.5 * s, THEME.characters.candy_mint),
+                (0.0, 42.8 * s, 4.4 * s, 2.3 * s, Color::srgb_u8(0x38, 0xBD, 0xF8)),
+                (-4.2 * s, 34.2 * s, -5.8 * s, 2.4 * s, Color::srgb_u8(0xFB, 0x71, 0x85)),
+                (4.0 * s, 39.2 * s, -4.6 * s, 2.4 * s, Color::srgb_u8(0xA7, 0x8B, 0xFA)),
+            ] {
+                mb.push_oriented_ellipsoid(Vec3::new(gx, gy, gz), Vec3::splat(gr), 0.0, 0.0, 0.0, 3, 10, gc);
+            }
         }
     }
 
@@ -281,47 +443,81 @@ pub fn build_backpack_shell_mesh(catalog: &GameCatalog, backpack_id: BackpackId)
 
     match backpack_id {
         BackpackId::Pouch => {
-            mb.push_beveled_box(Vec3::new(0.0, h * 0.5 - 4.0 * s, 0.0), Vec3::new(w + 0.03, 8.0 * s, d + 0.03), 1.4 * s, Color::srgb_u8(0xB4, 0x53, 0x09));
-            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.5, h * 0.1, 0.0), Vec3::splat(2.5 * s), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFD, 0xE0, 0x47));
+            mb.push_beveled_box(Vec3::new(0.0, h * 0.5 - 4.0 * s, 0.0), Vec3::new(w + 0.03, 8.0 * s, d + 0.03), 1.4 * s, THEME.characters.leather_light);
+            mb.push_beveled_box(Vec3::new(-w * 0.52, h * 0.25, 0.0), Vec3::new(2.2 * s, 3.6 * s, 3.6 * s), 0.5 * s, THEME.characters.brass_trim);
+            mb.push_oriented_ellipsoid(Vec3::new(0.0, -h * 0.14, d * 0.54), Vec3::new(4.2 * s, 4.6 * s, 2.2 * s), 0.0, 0.0, 0.0, 3, 10, darken(col, 0.85));
         }
         BackpackId::Jar => {
-            mb.push_tapered_cylinder(Vec2::ZERO, h * 0.44, h * 0.56, w * 0.45, w * 0.45, 14, Color::srgb_u8(0x94, 0xA3, 0xB8), true);
+            mb.push_dome(Vec3::new(0.0, h * 0.36, 0.0), Vec3::new(w * 0.44, 4.8 * s, d * 0.44), 0.0, 0.0, 0.0, 3, 14, ColorMeshBuilder::mix_color(col, Color::WHITE, 0.25));
+            mb.push_tapered_cylinder(Vec2::ZERO, h * 0.44, h * 0.57, w * 0.45, w * 0.45, 14, THEME.characters.metal_trim, true);
+            mb.push_ring_band(Vec3::new(0.0, h * 0.42, 0.0), w * 0.40, w * 0.48, 1.8 * s, 14, THEME.characters.brass_trim);
         }
         BackpackId::Canister => {
-            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.35, h * 0.25, d * 0.4), Vec3::splat(3.4 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0xF8, 0xFA, 0xFC));
+            mb.push_ring_band(Vec3::new(0.0, h * 0.22, 0.0), w * 0.48, w * 0.54, 1.8 * s, 14, THEME.characters.metal_trim);
+            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.35, h * 0.28, d * 0.46), Vec3::splat(3.4 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0xF8, 0xFA, 0xFC));
+            mb.push_torus_arc(Vec3::new(0.0, h * 0.52, 0.0), 4.6 * s, 1.1 * s, 0.0, std::f32::consts::PI, 8, 6, 0.0, std::f32::consts::FRAC_PI_2, 0.0, accent);
         }
         BackpackId::MegaJug => {
-            mb.push_tapered_cylinder(Vec2::ZERO, h * 0.46, h * 0.60, w * 0.36, w * 0.34, 14, Color::srgb_u8(0xFA, 0xCC, 0x15), true);
+            mb.push_dome(Vec3::new(0.0, h * 0.42, 0.0), Vec3::new(w * 0.42, 4.6 * s, d * 0.42), 0.0, 0.0, 0.0, 3, 14, darken(col, 0.92));
+            mb.push_tapered_cylinder(Vec2::ZERO, h * 0.46, h * 0.62, w * 0.36, w * 0.34, 14, THEME.characters.brass_trim, true);
+            mb.push_torus_arc(Vec3::new(0.0, h * 0.24, d * 0.52), 5.6 * s, 1.3 * s, -0.4, std::f32::consts::PI + 0.4, 10, 6, std::f32::consts::FRAC_PI_2, 0.0, std::f32::consts::FRAC_PI_2, accent);
         }
         BackpackId::PortOHive | BackpackId::PorcelainPortOHive => {
-            // Двускатная крыша мини-улья и медовые соты
-            mb.push_tapered_cylinder(Vec2::ZERO, h * 0.5, h * 0.5 + 8.5 * s, w * 0.64, 0.08, 6, accent, true);
-            let hex_c = if backpack_id == BackpackId::PorcelainPortOHive {
-                Color::srgb_u8(0xFA, 0xCC, 0x15)
+            let is_porcelain = backpack_id == BackpackId::PorcelainPortOHive;
+            mb.push_tapered_cylinder(Vec2::ZERO, h * 0.5, h * 0.5 + 9.2 * s, w * 0.66, 0.08, 6, accent, true);
+            mb.push_ring_band(Vec3::new(0.0, h * 0.5, 0.0), w * 0.50, w * 0.60, 2.0 * s, 16, THEME.characters.brass_trim);
+            let hex_c = if is_porcelain {
+                THEME.characters.brass_trim
             } else {
-                Color::srgb_u8(0x92, 0x40, 0x0E)
+                THEME.characters.leather_light
             };
-            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.48, 3.5 * s, 0.0), Vec3::splat(2.5 * s), 0.0, 0.0, 0.0, 3, 10, hex_c);
-            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.48, -3.5 * s, 0.0), Vec3::splat(2.5 * s), 0.0, 0.0, 0.0, 3, 10, hex_c);
+            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.48, 3.8 * s, 0.0), Vec3::splat(2.6 * s), 0.0, 0.0, 0.0, 3, 10, hex_c);
+            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.48, -3.8 * s, 0.0), Vec3::splat(2.6 * s), 0.0, 0.0, 0.0, 3, 10, hex_c);
+            // Мини-дверца улья сбоку + капля мёда
+            mb.push_beveled_box(Vec3::new(0.0, -h * 0.12, d * 0.52), Vec3::new(5.4 * s, 7.4 * s, 2.0 * s), 1.0 * s, INK_DARK);
+            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.48, h * 0.34, 3.2 * s), Vec3::new(1.8 * s, 2.8 * s, 1.8 * s), 0.0, 0.0, 0.0, 2, 8, THEME.world.hive_honey);
         }
         BackpackId::EliteBarrel | BackpackId::Compressor => {
             mb.push_beveled_box(Vec3::new(0.0, h * 0.22, 0.0), Vec3::new(w + 0.05, 3.4 * s, d + 0.05), 0.8 * s, accent);
             mb.push_beveled_box(Vec3::new(0.0, -h * 0.22, 0.0), Vec3::new(w + 0.05, 3.4 * s, d + 0.05), 0.8 * s, accent);
             if backpack_id == BackpackId::Compressor {
-                mb.push_tapered_cylinder(Vec2::ZERO, h * 0.48, h * 0.62, 4.2 * s, 4.0 * s, 12, Color::srgb_u8(0x64, 0x74, 0x8B), true);
+                mb.push_tapered_cylinder(Vec2::ZERO, h * 0.48, h * 0.64, 4.4 * s, 4.0 * s, 12, Color::srgb_u8(0x64, 0x74, 0x8B), true);
+                mb.push_torus_arc(Vec3::new(0.0, h * 0.65, 0.0), 4.6 * s, 1.0 * s, 0.0, std::f32::consts::TAU, 12, 6, 0.0, 0.0, 0.0, THEME.characters.brass_trim);
+                for sz in [-4.5 * s, 4.5 * s] {
+                    mb.push_capsule_segment(Vec3::new(0.0, h * 0.56, sz), Vec3::new(-w * 0.34, h * 0.28, sz), 1.2 * s, 1.2 * s, 8, THEME.characters.crystal_cyan);
+                }
+            } else {
+                // Краник мёда и вертикальные клепки бочки
+                mb.push_capsule_segment(Vec3::new(-w * 0.50, -h * 0.28, 0.0), Vec3::new(-w * 0.64, -h * 0.28, 0.0), 1.6 * s, 1.3 * s, 8, THEME.characters.brass_trim);
+                mb.push_oriented_ellipsoid(Vec3::new(-w * 0.64, -h * 0.34, 0.0), Vec3::new(1.5 * s, 2.2 * s, 1.5 * s), 0.0, 0.0, 0.0, 2, 8, THEME.world.hive_honey);
             }
         }
         BackpackId::CoconutCanister => {
-            mb.push_oriented_ellipsoid(Vec3::new(-5.0 * s, h * 0.48, 0.0), Vec3::new(8.8 * s, 3.3 * s, 4.6 * s), 0.0, 0.0, -0.35, 3, 12, Color::srgb_u8(0x22, 0xC5, 0x5E));
-            mb.push_oriented_ellipsoid(Vec3::new(5.0 * s, h * 0.48, 0.0), Vec3::new(7.8 * s, 3.1 * s, 4.6 * s), 0.0, 0.0, 0.35, 3, 12, Color::srgb_u8(0x4A, 0xDE, 0x80));
-            mb.push_ring_band(Vec3::ZERO, w * 0.48, w * 0.56, 3.8 * s, 18, Color::srgb_u8(0xFA, 0xCC, 0x15));
+            for f_idx in 0..6usize {
+                let ang = (f_idx as f32) * std::f32::consts::TAU / 6.0;
+                mb.push_petal_blade(
+                    Vec3::new(0.0, h * 0.46, 0.0),
+                    ang,
+                    11.5 * s,
+                    4.6 * s,
+                    2.6 * s,
+                    -1.4 * s,
+                    Color::srgb_u8(0x16, 0xA3, 0x4A),
+                    Color::srgb_u8(0x4A, 0xDE, 0x80),
+                );
+            }
+            mb.push_ring_band(Vec3::ZERO, w * 0.48, w * 0.56, 3.8 * s, 18, THEME.characters.brass_trim);
+            mb.push_tapered_cylinder(Vec2::new(3.0 * s, 0.0), h * 0.48, h * 0.64, 1.0 * s, 0.8 * s, 8, THEME.characters.leather_light, true);
+            mb.push_dome(Vec3::new(3.0 * s, h * 0.63, 0.0), Vec3::new(5.8 * s, 2.4 * s, 5.8 * s), 0.0, 0.0, 0.2, 3, 12, Color::srgb_u8(0xF4, 0x3F, 0x5E));
         }
         BackpackId::Backpack => {
             mb.push_beveled_box(Vec3::new(0.0, h * 0.4, 0.0), Vec3::new(w + 0.03, 4.8 * s, d + 0.03), 1.0 * s, accent);
+            mb.push_beveled_box(Vec3::new(0.0, -h * 0.14, d * 0.52), Vec3::new(8.2 * s, 6.2 * s, 2.2 * s), 0.8 * s, darken(col, 0.82));
+            mb.push_beveled_box(Vec3::new(0.0, -h * 0.06, d * 0.58), Vec3::new(5.2 * s, 1.4 * s, 1.0 * s), 0.3 * s, THEME.characters.brass_trim);
         }
     }
 
-    // Металлическая рамка и тёмная подложка смотрового окна пыльцы (задняя грань -X)
+    // Металлическая рамка с угловыми заклёпками, тёмная подложка и стеклянный блик смотрового окна (-X)
     mb.push_beveled_box(
         Vec3::new(-w * 0.50, 0.0, 0.0),
         Vec3::new(1.8 * s, (h - 7.0 * s).max(0.45), 10.2 * s),
@@ -334,7 +530,12 @@ pub fn build_backpack_shell_mesh(catalog: &GameCatalog, backpack_id: BackpackId)
         0.5 * s,
         THEME.characters.backpack_window_bg,
     );
-    // Плечевые лямки со стороны спины (+X в локале рюкзака)
+    for r_y in [-h * 0.26, h * 0.26] {
+        for r_z in [-4.2 * s, 4.2 * s] {
+            mb.push_oriented_ellipsoid(Vec3::new(-w * 0.53, r_y, r_z), Vec3::splat(0.75 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.brass_trim);
+        }
+    }
+    // Плечевые лямки со стороны спины (+X в локале рюкзака) + пряжки
     for sz in [-4.5 * s, 4.5 * s] {
         mb.push_capsule_segment(
             Vec3::new(w * 0.44, h * 0.34, sz),
@@ -343,6 +544,12 @@ pub fn build_backpack_shell_mesh(catalog: &GameCatalog, backpack_id: BackpackId)
             1.5 * s,
             8,
             darken(col, 0.72),
+        );
+        mb.push_beveled_box(
+            Vec3::new(w * 0.48, 0.0, sz),
+            Vec3::new(1.4 * s, 2.8 * s, 3.2 * s),
+            0.3 * s,
+            THEME.characters.brass_trim,
         );
     }
 
@@ -378,10 +585,16 @@ fn build_player_chassis_mesh(
         mb.push_oriented_ellipsoid(Vec3::new(sx, 4.4 * u, 5.4 * u), Vec3::new(4.3 * u, 2.7 * u, 3.6 * u), 0.0, 0.0, 0.0, 3, 10, boots_col);
         mb.push_beveled_box(Vec3::new(sx, 2.4 * u, 2.0 * u), Vec3::new(9.2 * u, 1.8 * u, 11.4 * u), 0.5 * u, INK_DARK);
         mb.push_beveled_box(Vec3::new(sx, 8.4 * u, 1.0 * u), Vec3::new(9.2 * u, 2.4 * u, 9.6 * u), 0.7 * u, boots_acc);
+        // Шнурки на подъёме сапога
+        for ly in [5.4 * u, 7.0 * u] {
+            mb.push_capsule_segment(Vec3::new(sx - 2.2 * u, ly, 5.6 * u), Vec3::new(sx + 2.2 * u, ly, 5.6 * u), 0.55 * u, 0.55 * u, 6, THEME.ui.cream_text);
+        }
     }
 
-    // Торс + воротничок + золотая пуговка + подтяжки
+    // Торс + воротничок + золотая пуговка + кармашек и подтяжки
     mb.push_beveled_box(Vec3::new(0.0, 31.0 * u, 0.0), Vec3::new(22.0 * u, 26.2 * u, 14.4 * u), 2.8 * u, THEME.characters.player_tunic);
+    mb.push_beveled_box(Vec3::new(0.0, 19.5 * u, 0.0), Vec3::new(22.4 * u, 2.2 * u, 14.8 * u), 0.6 * u, THEME.characters.player_tunic_shade);
+    mb.push_beveled_box(Vec3::new(-5.8 * u, 27.5 * u, 7.3 * u), Vec3::new(5.0 * u, 4.6 * u, 1.2 * u), 0.5 * u, THEME.characters.player_tunic_shade);
     mb.push_beveled_box(Vec3::new(0.0, 42.0 * u, 7.2 * u), Vec3::new(11.4 * u, 5.6 * u, 1.8 * u), 0.6 * u, Color::srgb_u8(0xE2, 0xE8, 0xF0));
     mb.push_oriented_ellipsoid(Vec3::new(0.0, 41.2 * u, 8.2 * u), Vec3::splat(1.8 * u), 0.0, 0.0, 0.0, 3, 8, THEME.characters.king_beetle_gold);
 
@@ -396,7 +609,7 @@ fn build_player_chassis_mesh(
     if let Some(bdef) = belt_def {
         let acc = parse_theme_color_or(&bdef.accent_color, THEME.ui.gold);
         mb.push_beveled_box(Vec3::new(0.0, 21.0 * u, 7.7 * u), Vec3::new(9.2 * u, 7.2 * u, 2.0 * u), 0.7 * u, acc);
-        mb.push_oriented_ellipsoid(Vec3::new(0.0, 21.0 * u, 8.9 * u), Vec3::splat(2.1 * u), 0.0, 0.0, 0.0, 3, 8, THEME.characters.eye_glint);
+        mb.push_faceted_gem(Vec3::new(0.0, 21.0 * u, 8.9 * u), 2.1 * u, 3.2 * u, 6, THEME.characters.eye_glint, acc);
     } else {
         mb.push_beveled_box(Vec3::new(0.0, 21.0 * u, 7.7 * u), Vec3::new(7.0 * u, 6.2 * u, 1.8 * u), 0.6 * u, THEME.characters.king_beetle_gold);
     }
@@ -418,7 +631,7 @@ fn build_player_chassis_mesh(
                         | GuardId::PetalLeftGuard
                         | GuardId::GummyRightGuard
                 ) {
-                    mb.push_tapered_cylinder(Vec2::new(gx, 0.0), 44.5 * u, 52.8 * u, 3.2 * u, 0.4 * u, 10, gacc, true);
+                    mb.push_faceted_gem(Vec3::new(gx, 48.2 * u, 0.0), 3.1 * u, 8.4 * u, 6, ColorMeshBuilder::mix_color(gacc, Color::WHITE, 0.35), gacc);
                 }
             }
         }
@@ -481,8 +694,23 @@ fn build_player_chassis_mesh(
             let mcol = parse_theme_color_or(&mdef.color, THEME.ui.gold);
             let macc = parse_theme_color_or(&mdef.accent_color, THEME.ui.cream_text);
             if m_id == MaskId::BubbleMask {
-                // Воротник скафандра + открытый купол-пузырь позади/сверху, чтобы лицо и блики были видны
-                mb.push_ring_band(Vec3::new(0.0, 44.5 * u, 0.5 * u), 9.0 * u, 12.6 * u, 2.6 * u, 18, Color::srgb_u8(0x38, 0xBD, 0xF8));
+                // Воротник скафандра + воздушные трубки + купол-пузырь
+                mb.push_ring_band(Vec3::new(0.0, 44.5 * u, 0.5 * u), 9.0 * u, 12.8 * u, 2.8 * u, 18, THEME.characters.copper_coil);
+                for side in [-1.0_f32, 1.0] {
+                    mb.push_torus_arc(
+                        Vec3::new(side * 10.0 * u, 49.0 * u, 0.0),
+                        4.8 * u,
+                        1.35 * u,
+                        -0.6,
+                        1.9,
+                        8,
+                        6,
+                        0.0,
+                        0.0,
+                        side * 0.4,
+                        Color::srgb_u8(0x38, 0xBD, 0xF8),
+                    );
+                }
                 mb.push_oriented_ellipsoid(
                     Vec3::new(0.0, 56.5 * u, -2.5 * u),
                     Vec3::new(12.2 * u, 11.4 * u, 10.6 * u),
@@ -503,6 +731,7 @@ fn build_player_chassis_mesh(
                     (-6.5 * u, 67.5 * u, 0.0, 3.6 * u),
                     (6.8 * u, 66.0 * u, 1.5 * u, 2.8 * u),
                     (0.0, 69.5 * u, -3.5 * u, 2.5 * u),
+                    (-3.2 * u, 72.5 * u, 2.2 * u, 1.8 * u),
                 ] {
                     mb.push_oriented_ellipsoid(Vec3::new(bx, by, bz), Vec3::splat(br), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xBA, 0xE6, 0xFD));
                 }
@@ -517,51 +746,51 @@ fn build_player_chassis_mesh(
                             macc
                         };
                         let eye_c = Color::srgb_u8(0xFE, 0xF0, 0x8A);
-                        mb.push_beveled_box(Vec3::new(0.0, 59.6 * u, 10.0 * u), Vec3::new(5.6 * u, 2.8 * u, 1.8 * u), 0.5 * u, macc);
+                        mb.push_faceted_gem(Vec3::new(0.0, 59.8 * u, 10.2 * u), 2.5 * u, 4.4 * u, 6, eye_c, macc);
                         for side in [-1.0_f32, 1.0] {
-                            mb.push_capsule_segment(
-                                Vec3::new(side * 6.8 * u, 62.0 * u, 0.0),
-                                Vec3::new(side * 9.8 * u, 69.0 * u, 1.5 * u),
-                                3.1 * u,
-                                1.8 * u,
+                            mb.push_torus_arc(
+                                Vec3::new(side * 9.5 * u, 66.5 * u, 0.0),
+                                6.2 * u,
+                                2.2 * u,
+                                -0.35,
+                                2.35,
                                 10,
+                                7,
+                                if side > 0.0 { 0.3 } else { std::f32::consts::PI - 0.3 },
+                                std::f32::consts::FRAC_PI_2,
+                                0.0,
                                 horn_c,
                             );
-                            mb.push_capsule_segment(
-                                Vec3::new(side * 9.8 * u, 69.0 * u, 1.5 * u),
-                                Vec3::new(side * 8.0 * u, 75.5 * u, 4.2 * u),
-                                1.8 * u,
-                                0.35 * u,
-                                10,
-                                horn_c,
-                            );
+                            mb.push_oriented_ellipsoid(Vec3::new(side * 9.8 * u, 73.2 * u, 2.5 * u), Vec3::splat(1.4 * u), 0.0, 0.0, 0.0, 2, 8, eye_c);
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.2 * u, 54.6 * u, 11.2 * u), Vec3::new(2.2 * u, 1.6 * u, 1.0 * u), 0.0, 0.0, -side * 0.25, 3, 10, eye_c);
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.2 * u + 0.5 * u, 55.1 * u, 12.1 * u), Vec3::splat(0.6 * u), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
                         }
                     }
                     MaskId::DiamondMask => {
-                        mb.push_tapered_cylinder(Vec2::ZERO, 62.0 * u, 75.5 * u, 6.8 * u, 0.4 * u, 8, Color::srgb_u8(0x7D, 0xD3, 0xFC), true);
-                        mb.push_tapered_cylinder(Vec2::new(0.0, 10.4 * u), 57.5 * u, 62.5 * u, 2.6 * u, 0.4 * u, 4, Color::srgb_u8(0xBA, 0xE6, 0xFD), true);
+                        mb.push_faceted_gem(Vec3::new(0.0, 69.5 * u, 0.0), 6.8 * u, 15.5 * u, 6, Color::srgb_u8(0xE0, 0xF2, 0xFE), Color::srgb_u8(0x38, 0xBD, 0xF8));
+                        mb.push_faceted_gem(Vec3::new(0.0, 60.2 * u, 10.6 * u), 2.5 * u, 4.6 * u, 6, Color::WHITE, THEME.characters.crystal_cyan);
                         for side in [-1.0_f32, 1.0] {
-                            mb.push_tapered_cylinder(Vec2::new(side * 6.2 * u, 0.0), 61.0 * u, 69.5 * u, 3.2 * u, 0.3 * u, 6, Color::srgb_u8(0xBA, 0xE6, 0xFD), true);
+                            mb.push_faceted_gem(Vec3::new(side * 6.8 * u, 65.8 * u, 0.0), 3.4 * u, 9.2 * u, 6, Color::srgb_u8(0xBA, 0xE6, 0xFD), Color::srgb_u8(0x02, 0x84, 0xC7));
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.2 * u, 54.6 * u, 11.2 * u), Vec3::splat(1.8 * u), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xE0, 0xF2, 0xFE));
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.2 * u + 0.5 * u, 55.2 * u, 12.8 * u), Vec3::splat(0.6 * u), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
                         }
                     }
                     MaskId::GummyMask => {
+                        mb.push_dome(Vec3::new(0.0, 62.0 * u, 0.8 * u), Vec3::new(10.6 * u, 3.6 * u, 9.4 * u), 0.0, 0.0, 0.0, 3, 14, THEME.characters.candy_mint);
                         for side in [-1.0_f32, 1.0] {
                             mb.push_oriented_ellipsoid(Vec3::new(side * 7.5 * u, 64.5 * u, 0.0), Vec3::splat(4.8 * u), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0xF4, 0x72, 0xB6));
+                            mb.push_oriented_ellipsoid(Vec3::new(side * 3.8 * u, 65.2 * u, 5.2 * u), Vec3::splat(1.4 * u), 0.0, 0.0, 0.0, 2, 6, Color::srgb_u8(0xFE, 0xF0, 0x8A));
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.2 * u, 54.6 * u, 11.2 * u), Vec3::splat(1.9 * u), 0.0, 0.0, 0.0, 3, 10, INK_DARK);
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.2 * u + 0.6 * u, 55.2 * u, 12.8 * u), Vec3::splat(0.65 * u), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
                         }
-                        mb.push_oriented_ellipsoid(Vec3::new(0.0, 51.0 * u, 10.6 * u), Vec3::splat(2.1 * u), 0.0, 0.0, 0.0, 3, 8, Color::srgb_u8(0x2D, 0xD4, 0xBF));
+                        mb.push_oriented_ellipsoid(Vec3::new(0.0, 51.0 * u, 10.6 * u), Vec3::splat(2.1 * u), 0.0, 0.0, 0.0, 3, 8, THEME.characters.candy_mint);
                     }
                     MaskId::HoneyMask => {
                         mb.push_capsule_segment(Vec3::new(-4.5 * u, 61.5 * u, 0.0), Vec3::new(-5.4 * u, 68.5 * u, 1.2 * u), 1.1 * u, 0.8 * u, 8, INK_DARK);
                         mb.push_capsule_segment(Vec3::new(4.5 * u, 61.5 * u, 0.0), Vec3::new(5.4 * u, 68.5 * u, 1.2 * u), 1.1 * u, 0.8 * u, 8, INK_DARK);
                         mb.push_oriented_ellipsoid(Vec3::new(-5.4 * u, 69.0 * u, 1.2 * u), Vec3::splat(2.6 * u), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFE, 0xF0, 0x8A));
                         mb.push_oriented_ellipsoid(Vec3::new(5.4 * u, 69.0 * u, 1.2 * u), Vec3::splat(2.6 * u), 0.0, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFE, 0xF0, 0x8A));
-                        mb.push_star_prism(Vec3::new(0.0, 58.6 * u, 10.5 * u), 6, 3.0 * u, 2.5 * u, 1.2 * u, 0.0, THEME.characters.king_beetle_gold, darken(THEME.characters.king_beetle_gold, 0.8));
+                        mb.push_star_prism(Vec3::new(0.0, 58.6 * u, 10.5 * u), 6, 3.2 * u, 2.6 * u, 1.4 * u, 0.0, THEME.characters.king_beetle_gold, darken(THEME.characters.king_beetle_gold, 0.8));
                         for side in [-1.0_f32, 1.0] {
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.0 * u, 54.4 * u, 11.2 * u), Vec3::splat(1.75 * u), 0.0, 0.0, 0.0, 3, 10, INK_DARK);
                             mb.push_oriented_ellipsoid(Vec3::new(side * 4.0 * u + 0.55 * u, 55.0 * u, 12.6 * u), Vec3::splat(0.6 * u), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
@@ -572,10 +801,11 @@ fn build_player_chassis_mesh(
             }
         }
     } else {
-        // Классическая кепка пчеловода + кокарда + выразительные глаза и щёчки
-        mb.push_beveled_box(Vec3::new(0.0, 62.5 * u, 2.2 * u), Vec3::new(25.4 * u, 5.0 * u, 23.0 * u), 1.5 * u, THEME.characters.player_hat_brim);
-        mb.push_beveled_box(Vec3::new(0.0, 67.6 * u, 0.0), Vec3::new(18.8 * u, 8.2 * u, 17.8 * u), 2.8 * u, THEME.characters.player_hat);
-        mb.push_oriented_ellipsoid(Vec3::new(0.0, 68.0 * u, 9.2 * u), Vec3::new(3.2 * u, 2.8 * u, 1.4 * u), 0.0, 0.0, 0.0, 3, 10, THEME.characters.king_beetle_gold);
+        // Классическая кепка пчеловода с куполом, прострочкой, кокардой и выразительными глазами
+        mb.push_beveled_box(Vec3::new(0.0, 62.2 * u, 2.6 * u), Vec3::new(25.4 * u, 4.4 * u, 23.2 * u), 1.5 * u, THEME.characters.player_hat_brim);
+        mb.push_dome(Vec3::new(0.0, 63.8 * u, -0.4 * u), Vec3::new(10.2 * u, 7.6 * u, 9.8 * u), 0.0, 0.0, 0.0, 3, 16, THEME.characters.player_hat);
+        mb.push_oriented_ellipsoid(Vec3::new(0.0, 71.2 * u, -0.4 * u), Vec3::splat(1.6 * u), 0.0, 0.0, 0.0, 2, 8, THEME.characters.brass_trim);
+        mb.push_star_prism(Vec3::new(0.0, 67.2 * u, 9.2 * u), 6, 2.6 * u, 2.1 * u, 1.2 * u, 0.0, THEME.characters.king_beetle_gold, THEME.characters.brass_trim);
         for side in [-1.0_f32, 1.0] {
             mb.push_oriented_ellipsoid(Vec3::new(side * 4.5 * u, 54.0 * u, 8.9 * u), Vec3::splat(2.4 * u), 0.0, 0.0, 0.0, 3, 10, THEME.characters.player_eye);
             mb.push_oriented_ellipsoid(Vec3::new(side * 4.5 * u + 0.7 * u, 54.8 * u, 11.1 * u), Vec3::splat(0.75 * u), 0.0, 0.0, 0.0, 2, 8, THEME.characters.eye_glint);
@@ -647,8 +877,10 @@ pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
         mb.push_beveled_box(Vec3::ZERO, Vec3::new(28.8 * s, 20.6 * s, 20.6 * s), 3.0 * s, THEME.world.hive_gifted_border);
     }
 
-    // 5) Знаковый сглаженный кубо-корпус пчелы + 2 полоски + лапки снизу
+    // 5) Знаковый сглаженный кубо-корпус пчелы + верхний блик + мягкий животик + 2 полоски + лапки снизу
     mb.push_beveled_box(Vec3::ZERO, Vec3::new(27.0 * s, 19.0 * s, 19.0 * s), 2.8 * s, body_col);
+    mb.push_beveled_box(Vec3::new(1.5 * s, 9.2 * s, 0.0), Vec3::new(18.0 * s, 1.6 * s, 13.6 * s), 0.6 * s, ColorMeshBuilder::mix_color(body_col, Color::WHITE, 0.24));
+    mb.push_beveled_box(Vec3::new(-1.0 * s, -9.2 * s, 0.0), Vec3::new(20.0 * s, 1.6 * s, 14.0 * s), 0.6 * s, darken(body_col, 0.82));
     mb.push_beveled_box(Vec3::new(-7.5 * s, 0.0, 0.0), Vec3::new(4.4 * s, 19.4 * s, 19.4 * s), 0.9 * s, stripe_col);
     mb.push_beveled_box(Vec3::new(-0.5 * s, 0.0, 0.0), Vec3::new(4.4 * s, 19.4 * s, 19.4 * s), 0.9 * s, stripe_col);
     for side in [-1.0_f32, 1.0] {
@@ -817,13 +1049,12 @@ pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
             mb.push_oriented_ellipsoid(Vec3::new(6.5 * s, 20.4 * s, 0.0), Vec3::splat(3.0 * s), 0.0, 0.0, 0.0, 3, 10, Color::WHITE);
         }
         BeeSpeciesId::Music => {
-            // Полноценные наушники с дужкой + антенна-нота
-            for sz in [-9.6 * s, 9.6 * s] {
-                mb.push_oriented_ellipsoid(Vec3::new(-1.0 * s, 2.0 * s, sz), Vec3::new(3.8 * s, 4.2 * s, 2.4 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0x22, 0xD3, 0xEE));
+            // Полноценные наушники с плавной дужкой (`push_torus_arc`) + антенна-нота
+            for sz in [-9.8 * s, 9.8 * s] {
+                mb.push_oriented_ellipsoid(Vec3::new(-1.0 * s, 2.0 * s, sz), Vec3::new(4.2 * s, 4.6 * s, 2.6 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0x22, 0xD3, 0xEE));
+                mb.push_oriented_ellipsoid(Vec3::new(-1.0 * s, 2.0 * s, sz + sz.signum() * 1.4 * s), Vec3::new(2.2 * s, 2.6 * s, 1.0 * s), 0.0, 0.0, 0.0, 2, 8, THEME.characters.brass_trim);
             }
-            mb.push_capsule_segment(Vec3::new(-1.0 * s, 4.5 * s, -9.8 * s), Vec3::new(-1.0 * s, 12.0 * s, -5.0 * s), 1.2 * s, 1.2 * s, 8, INK_DARK);
-            mb.push_capsule_segment(Vec3::new(-1.0 * s, 12.0 * s, -5.0 * s), Vec3::new(-1.0 * s, 12.0 * s, 5.0 * s), 1.2 * s, 1.2 * s, 8, INK_DARK);
-            mb.push_capsule_segment(Vec3::new(-1.0 * s, 12.0 * s, 5.0 * s), Vec3::new(-1.0 * s, 4.5 * s, 9.8 * s), 1.2 * s, 1.2 * s, 8, INK_DARK);
+            mb.push_torus_arc(Vec3::new(-1.0 * s, 3.6 * s, 0.0), 9.6 * s, 1.25 * s, 0.0, std::f32::consts::PI, 12, 6, std::f32::consts::FRAC_PI_2, std::f32::consts::FRAC_PI_2, 0.0, INK_DARK);
             mb.push_beveled_box(Vec3::new(5.5 * s, 14.5 * s, 0.0), Vec3::new(2.2 * s, 8.2 * s, 2.2 * s), 0.5 * s, Color::srgb_u8(0x22, 0xD3, 0xEE));
             mb.push_beveled_box(Vec3::new(3.2 * s, 18.2 * s, 0.0), Vec3::new(5.6 * s, 2.0 * s, 2.0 * s), 0.4 * s, Color::srgb_u8(0x22, 0xD3, 0xEE));
         }
@@ -851,9 +1082,9 @@ pub fn build_bee_body_mesh(species: &BeeSpecies, gifted: bool) -> Mesh {
             let px = 4.5 * s + a.cos() * 5.2 * s;
             let pz = a.sin() * 5.2 * s;
             mb.push_tapered_cylinder(Vec2::new(px, pz), 14.0 * s, 20.0 * s, 2.0 * s, 0.4 * s, 8, crown, true);
-            mb.push_oriented_ellipsoid(Vec3::new(px, 20.4 * s, pz), Vec3::splat(1.2 * s), 0.0, 0.0, 0.0, 2, 8, gem);
+            mb.push_faceted_gem(Vec3::new(px, 20.6 * s, pz), 1.35 * s, 2.4 * s, 6, THEME.characters.eye_glint, gem);
         }
-        mb.push_oriented_ellipsoid(Vec3::new(11.4 * s, 11.8 * s, 0.0), Vec3::splat(1.8 * s), 0.0, 0.0, 0.0, 2, 8, gem);
+        mb.push_faceted_gem(Vec3::new(11.4 * s, 11.8 * s, 0.0), 1.9 * s, 3.2 * s, 6, THEME.characters.eye_glint, gem);
     }
 
     if gifted {
@@ -878,11 +1109,13 @@ fn build_bee_wing_mesh() -> Mesh {
     let k = THEME.scales.bee_wing_scale;
     let tint = Color::srgba(1.0, 1.0, 1.0, THEME.scales.bee_wing_alpha);
     let vein = Color::srgba(224.0 / 255.0, 242.0 / 255.0, 254.0 / 255.0, (THEME.scales.bee_wing_alpha * 0.95).min(1.0));
-    // Основные верхние и малые нижние крылышки + мягкая жилка для перелива
+    let rim = Color::srgba(186.0 / 255.0, 230.0 / 255.0, 253.0 / 255.0, (THEME.scales.bee_wing_alpha * 0.90).min(1.0));
+    // Основные верхние и малые нижние крылышки + хитиновая жилка и перелив
     for side in [-1.0_f32, 1.0] {
-        mb.push_oriented_ellipsoid(Vec3::new(-4.5 * s, 0.0, side * 7.2 * s * k), Vec3::new(7.2 * s * k, 0.9 * s, 4.9 * s * k), 0.0, side * 0.32, 0.0, 3, 14, tint);
-        mb.push_oriented_ellipsoid(Vec3::new(-4.2 * s, 0.25 * s, side * 6.5 * s * k), Vec3::new(4.8 * s * k, 0.55 * s, 1.8 * s * k), 0.0, side * 0.32, 0.0, 2, 10, vein);
-        mb.push_oriented_ellipsoid(Vec3::new(-7.5 * s, -0.8 * s, side * 5.2 * s * k), Vec3::new(4.3 * s * k, 0.7 * s, 3.1 * s * k), 0.0, side * 0.55, 0.0, 3, 10, tint);
+        mb.push_oriented_ellipsoid(Vec3::new(-4.5 * s, 0.0, side * 7.2 * s * k), Vec3::new(7.4 * s * k, 0.9 * s, 5.0 * s * k), 0.0, side * 0.32, 0.0, 3, 14, tint);
+        mb.push_oriented_ellipsoid(Vec3::new(-4.2 * s, 0.25 * s, side * 6.5 * s * k), Vec3::new(4.9 * s * k, 0.55 * s, 1.8 * s * k), 0.0, side * 0.32, 0.0, 2, 10, vein);
+        mb.push_capsule_segment(Vec3::new(-0.5 * s, 0.3 * s, side * 2.0 * s), Vec3::new(-5.8 * s, 0.4 * s, side * 11.4 * s * k), 0.48 * s, 0.26 * s, 6, rim);
+        mb.push_oriented_ellipsoid(Vec3::new(-7.5 * s, -0.8 * s, side * 5.2 * s * k), Vec3::new(4.4 * s * k, 0.7 * s, 3.2 * s * k), 0.0, side * 0.55, 0.0, 3, 10, tint);
     }
     mb.build()
 }
@@ -1003,7 +1236,7 @@ fn build_hive_wall_mesh(visible_rows: usize) -> Mesh {
         0.05,
         THEME.world.hive_roof_ridge,
     );
-    // Продольные полосы-черепица на передней скате
+    // Продольные полосы-черепица на передней скате + стропила под козырьком + герб-медальон
     for k in 1..4 {
         let t = (k as f32) / 4.0;
         let y = eave_y + (ridge_y - eave_y) * t;
@@ -1013,6 +1246,67 @@ fn build_hive_wall_mesh(visible_rows: usize) -> Mesh {
             Vec3::new(hw * 2.0 - 0.3, 0.07, 0.12),
             0.02,
             THEME.world.hive_roof_tile_back,
+        );
+    }
+    for beam_x in [-hw * 0.65, 0.0, hw * 0.65] {
+        mb.push_beveled_box(
+            Vec3::new(beam_x, eave_y - 0.06, z_f - 0.06),
+            Vec3::new(0.14, 0.18, 0.28),
+            0.03,
+            THEME.characters.leather_dark,
+        );
+    }
+    mb.push_star_prism(
+        Vec3::new(0.0, (eave_y + ridge_y) * 0.5, z_f - 0.05),
+        12,
+        0.34,
+        0.24,
+        0.10,
+        0.0,
+        THEME.characters.brass_trim,
+        THEME.characters.leather_dark,
+    );
+    mb.push_faceted_gem(
+        Vec3::new(0.0, (eave_y + ridge_y) * 0.5, z_f + 0.02),
+        0.15,
+        0.22,
+        6,
+        THEME.characters.hive_lantern_glow,
+        THEME.world.hive_honey,
+    );
+
+    // Тёплые медовые фонарики на боковых кронштейнах улья
+    for sx in [-pw * 0.5 - 18.0 * s, pw * 0.5 + 18.0 * s] {
+        let dir_s = sx.signum();
+        let lantern_y = ph * 0.74;
+        mb.push_capsule_segment(
+            Vec3::new(sx - dir_s * 10.0 * s, lantern_y + 0.25, 0.0),
+            Vec3::new(sx, lantern_y + 0.25, 0.12),
+            2.2 * s,
+            1.8 * s,
+            6,
+            THEME.characters.leather_dark,
+        );
+        mb.push_tapered_cylinder(Vec2::new(sx, 0.12), lantern_y - 0.14, lantern_y + 0.14, 6.2 * s, 5.2 * s, 8, THEME.characters.hive_lantern_glow, true);
+        mb.push_tapered_cylinder(Vec2::new(sx, 0.12), lantern_y + 0.13, lantern_y + 0.24, 7.6 * s, 1.5 * s, 8, THEME.characters.leather_dark, true);
+        mb.push_ring_band(Vec3::new(sx, lantern_y - 0.14, 0.12), 4.8 * s, 6.8 * s, 0.06, 8, THEME.characters.brass_trim);
+    }
+
+    // Золотой фриз с медальонами под крышей улья
+    mb.push_beveled_box(
+        Vec3::new(0.0, ph + 0.34, 0.10),
+        Vec3::new(pw - 18.0 * s, 0.14, 0.18),
+        0.03,
+        THEME.characters.brass_trim,
+    );
+    for mx in [-120.0_f32, -60.0, 0.0, 60.0, 120.0] {
+        mb.push_faceted_gem(
+            Vec3::new(mx * s, ph + 0.34, 0.21),
+            5.0 * s,
+            7.2 * s,
+            6,
+            THEME.characters.hive_lantern_glow,
+            THEME.world.hive_honey,
         );
     }
 
@@ -1030,8 +1324,56 @@ fn build_hive_wall_mesh(visible_rows: usize) -> Mesh {
         THEME.world.hive_step,
     );
 
-    // Бочки с мёдом и металлическими обручами по бокам
+    // Деревянные кадки с цветами по краям ступеней улья
+    for sx in [-pw * 0.38, pw * 0.38] {
+        let pz = pd * 0.12 + 4.0 * s;
+        mb.push_beveled_box(
+            Vec3::new(sx, 0.22, pz),
+            Vec3::new(22.0 * s, 0.44, 18.0 * s),
+            0.06,
+            THEME.characters.leather_dark,
+        );
+        mb.push_beveled_box(
+            Vec3::new(sx, 0.43, pz),
+            Vec3::new(19.0 * s, 0.08, 15.0 * s),
+            0.02,
+            Color::srgb_u8(0x16, 0xA3, 0x4A),
+        );
+        for (fx, fcol) in [(-5.0 * s, Color::srgb_u8(0xFB, 0x71, 0x85)), (5.0 * s, Color::srgb_u8(0x38, 0xBD, 0xF8))] {
+            mb.push_capsule_segment(
+                Vec3::new(sx + fx, 0.46, pz),
+                Vec3::new(sx + fx, 0.68, pz),
+                1.1 * s,
+                0.9 * s,
+                6,
+                Color::srgb_u8(0x15, 0x80, 0x3D),
+            );
+            mb.push_oriented_ellipsoid(
+                Vec3::new(sx + fx, 0.72, pz),
+                Vec3::splat(3.4 * s),
+                0.0,
+                0.0,
+                0.0,
+                3,
+                8,
+                fcol,
+            );
+            mb.push_oriented_ellipsoid(
+                Vec3::new(sx + fx, 0.78, pz + 1.0 * s),
+                Vec3::splat(1.4 * s),
+                0.0,
+                0.0,
+                0.0,
+                2,
+                6,
+                THEME.world.hive_honey,
+            );
+        }
+    }
+
+    // Бочки с мёдом, металлическими обручами и медовым жёлобом по бокам
     for sx in [-pw * 0.5 - 46.0 * s, pw * 0.5 + 46.0 * s] {
+        let dir_s = sx.signum();
         let c = Vec2::new(sx, pd * 0.10);
         mb.push_tapered_cylinder(c, 0.0, 1.4, 16.0 * s, 14.0 * s, 12, THEME.world.hive_barrel_wood, true);
         for band_y in [0.38_f32, 0.96] {
@@ -1054,36 +1396,55 @@ fn build_hive_wall_mesh(visible_rows: usize) -> Mesh {
             10,
             THEME.world.hive_honey,
         );
+        // Подача мёда из бокового крана улья в бочку
+        mb.push_capsule_segment(
+            Vec3::new(sx - dir_s * 24.0 * s, 1.85, pd * 0.10),
+            Vec3::new(sx, 1.62, pd * 0.10),
+            2.6 * s,
+            2.2 * s,
+            8,
+            THEME.characters.brass_trim,
+        );
+        mb.push_capsule_segment(
+            Vec3::new(sx, 1.62, pd * 0.10),
+            Vec3::new(sx, 1.42, pd * 0.10),
+            1.9 * s,
+            2.4 * s,
+            8,
+            THEME.world.hive_honey,
+        );
     }
 
     mb.build()
 }
 
-/// Строит вертикальную 3D-соту в плоскости XY, обращённую вперёд (`+Z`).
+/// Строит вертикальную 3D-стену улья в плоскости XY, обращённую вперёд (`+Z`), с двухуровневой фаской.
 fn build_hex_cell_mesh(fill: Color, border: Color, border_thick: f32) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
     let s = SIM_TO_WORLD;
     let r = WORLD_HIVE_HEX_R * s * 0.94;
     let inner = (r - border_thick * s).max(0.2);
+    let inner_rim = inner * 0.86;
 
-    // Заполненный 6-угольник в плоскости XY
+    // Заполненный 6-угольник в плоскости XY + внутренний мягкий скос для глубины соты
     let z_fill = 0.08_f32;
-    let c = Vec3::new(0.0, 0.0, z_fill);
+    let z_center = 0.105_f32;
+    let c = Vec3::new(0.0, 0.0, z_center);
+    let center_fill = ColorMeshBuilder::mix_color(fill, Color::WHITE, 0.10);
     for i in 0..6usize {
         let a0 = (i as f32) * std::f32::consts::TAU / 6.0 + std::f32::consts::FRAC_PI_6;
         let a1 = ((i + 1) as f32) * std::f32::consts::TAU / 6.0 + std::f32::consts::FRAC_PI_6;
-        mb.push_tri_oriented(
-            c,
-            Vec3::new(a0.cos() * inner, a0.sin() * inner, z_fill),
-            Vec3::new(a1.cos() * inner, a1.sin() * inner, z_fill),
-            Vec3::Z,
-            fill,
-        );
+        let p0 = Vec3::new(a0.cos() * inner_rim, a0.sin() * inner_rim, z_center);
+        let p1 = Vec3::new(a1.cos() * inner_rim, a1.sin() * inner_rim, z_center);
+        let q0 = Vec3::new(a0.cos() * inner, a0.sin() * inner, z_fill);
+        let q1 = Vec3::new(a1.cos() * inner, a1.sin() * inner, z_fill);
+        mb.push_tri_oriented(c, p0, p1, Vec3::Z, center_fill);
+        mb.push_quad_oriented(p0, q0, q1, p1, Vec3::Z, fill);
     }
 
     // Объёмная 6-угольная окантовка соты вдоль +Z
     let z_back = 0.02_f32;
-    let z_front = 0.14_f32;
+    let z_front = 0.145_f32;
     for i in 0..6usize {
         let a0 = (i as f32) * std::f32::consts::TAU / 6.0 + std::f32::consts::FRAC_PI_6;
         let a1 = ((i + 1) as f32) * std::f32::consts::TAU / 6.0 + std::f32::consts::FRAC_PI_6;
@@ -1101,8 +1462,8 @@ fn build_hex_cell_mesh(fill: Color, border: Color, border_thick: f32) -> Mesh {
 
         let mid = Vec3::new((c0 + c1) * 0.5, (s0 + s1) * 0.5, 0.0);
         mb.push_quad_oriented(if0, of0, of1, if1, Vec3::Z, border);
-        mb.push_quad_oriented(ob0, of0, of1, ob1, mid, border);
-        mb.push_quad_oriented(ib1, if1, if0, ib0, -mid, border);
+        mb.push_quad_oriented(ob0, of0, of1, ob1, mid, darken(border, 0.85));
+        mb.push_quad_oriented(ib1, if1, if0, ib0, -mid, darken(border, 0.78));
     }
 
     mb.build()
@@ -1193,7 +1554,9 @@ pub fn build_mob_mesh(kind: MobKind, fill_body: Color) -> Mesh {
                     mb.push_oriented_ellipsoid(Vec3::new(0.0, 13.0 * s, 12.2 * s), Vec3::new(9.5 * s, 6.8 * s, 6.2 * s), 0.0, 0.0, 0.0, 4, 14, Color::srgb_u8(0x1E, 0x29, 0x3B));
                     for side in [-1.0_f32, 1.0] {
                         mb.push_capsule_segment(Vec3::new(side * 3.5 * s, 18.2 * s, 14.0 * s), Vec3::new(side * 5.8 * s, 23.0 * s, 17.0 * s), 0.9 * s, 0.5 * s, 6, INK_DARK);
+                        mb.push_oriented_ellipsoid(Vec3::new(side * 6.8 * s, 12.2 * s, 14.6 * s), Vec3::splat(2.1 * s), 0.0, 0.0, 0.0, 2, 8, Color::srgb_u8(0xFF, 0xFB, 0xEB));
                     }
+                    mb.push_oriented_ellipsoid(Vec3::new(-4.8 * s, 22.2 * s, 1.0 * s), Vec3::new(4.2 * s, 1.4 * s, 5.5 * s), 0.2, 0.0, 0.0, 2, 8, Color::srgba(1.0, 1.0, 1.0, 0.35));
                     for (sx, sz) in [(-6.5 * s, -3.5 * s), (6.5 * s, -3.5 * s), (-5.2 * s, 5.5 * s), (5.2 * s, 5.5 * s), (-3.0 * s, -9.5 * s), (3.0 * s, -9.5 * s)] {
                         mb.push_oriented_ellipsoid(Vec3::new(sx, 22.0 * s, sz), Vec3::splat(2.7 * s), 0.0, 0.0, 0.0, 3, 12, THEME.characters.mob_ladybug_spot);
                     }
@@ -1201,14 +1564,19 @@ pub fn build_mob_mesh(kind: MobKind, fill_body: Color) -> Mesh {
                 MobKind::RhinoBeetle => {
                     mb.push_oriented_ellipsoid(Vec3::new(0.0, 18.2 * s, -2.0 * s), Vec3::new(14.0 * s, 7.6 * s, 12.2 * s), 0.0, 0.0, 0.0, 4, 16, dark);
                     mb.push_beveled_box(Vec3::new(0.0, 24.5 * s, -2.5 * s), Vec3::new(1.8 * s, 1.2 * s, 19.0 * s), 0.3 * s, INK_DARK);
+                    mb.push_ring_band(Vec3::new(0.0, 14.8 * s, 7.8 * s), 9.5 * s, 12.2 * s, 2.0 * s, 12, THEME.characters.brass_trim);
                     mb.push_capsule_segment(Vec3::new(0.0, 12.5 * s, 12.5 * s), Vec3::new(0.0, 21.0 * s, 21.0 * s), 4.0 * s, 2.4 * s, 12, THEME.characters.mob_rhino_horn);
                     mb.push_capsule_segment(Vec3::new(0.0, 21.0 * s, 21.0 * s), Vec3::new(0.0, 31.0 * s, 18.5 * s), 2.4 * s, 0.45 * s, 12, THEME.characters.mob_rhino_horn);
+                    mb.push_capsule_segment(Vec3::new(0.0, 17.5 * s, 11.0 * s), Vec3::new(0.0, 23.0 * s, 14.5 * s), 2.0 * s, 0.45 * s, 8, THEME.characters.mob_rhino_horn);
                 }
                 MobKind::Scorpion => {
                     for side in [-1.0_f32, 1.0] {
                         mb.push_capsule_segment(Vec3::new(side * 12.0 * s, 11.0 * s, 8.0 * s), Vec3::new(side * 18.5 * s, 12.0 * s, 14.0 * s), 2.6 * s, 2.2 * s, 10, fill_body);
                         mb.push_capsule_segment(Vec3::new(side * 18.5 * s, 12.0 * s, 14.0 * s), Vec3::new(side * 22.5 * s, 13.5 * s, 20.5 * s), 2.4 * s, 0.6 * s, 8, fill_body);
                         mb.push_capsule_segment(Vec3::new(side * 18.5 * s, 12.0 * s, 14.0 * s), Vec3::new(side * 16.5 * s, 11.0 * s, 20.5 * s), 2.1 * s, 0.6 * s, 8, fill_body);
+                    }
+                    for r_z in [-6.0 * s, 0.0, 6.0 * s] {
+                        mb.push_beveled_box(Vec3::new(0.0, 21.5 * s, r_z), Vec3::new(19.0 * s, 2.6 * s, 4.2 * s), 0.7 * s, dark);
                     }
                     // Изогнутый многосегментный хвост-жало над спиной
                     let t0 = Vec3::new(0.0, 14.0 * s, -12.0 * s);
@@ -1225,6 +1593,7 @@ pub fn build_mob_mesh(kind: MobKind, fill_body: Color) -> Mesh {
                         mb.push_capsule_segment(Vec3::new(sx, 18.0 * s, 2.0 * s), Vec3::new(sx * 1.15, 32.0 * s, -2.0 * s), 4.0 * s, 0.5 * s, 10, fill_body);
                         mb.push_capsule_segment(Vec3::new(sx * 0.9, 6.0 * s, 12.0 * s), Vec3::new(sx * 1.1, 1.5 * s, 17.0 * s), 2.8 * s, 1.4 * s, 8, dark);
                     }
+                    mb.push_star_prism(Vec3::new(0.0, 14.5 * s, 7.2 * s), 12, 16.5 * s, 12.0 * s, 4.5 * s, 0.2, dark, fill_body);
                     mb.push_oriented_ellipsoid(Vec3::new(0.0, 11.0 * s, 13.5 * s), Vec3::new(7.8 * s, 5.8 * s, 6.8 * s), 0.0, 0.0, 0.0, 4, 14, Color::srgb_u8(0xCB, 0xD5, 0xE1));
                     for side in [-1.0_f32, 1.0] {
                         mb.push_capsule_segment(Vec3::new(side * 3.2 * s, 9.0 * s, 18.0 * s), Vec3::new(side * 3.0 * s, 6.2 * s, 18.8 * s), 1.0 * s, 0.25 * s, 6, Color::WHITE);
@@ -1238,8 +1607,29 @@ pub fn build_mob_mesh(kind: MobKind, fill_body: Color) -> Mesh {
                     }
                 }
                 MobKind::CaveMonster => {
-                    for (ox, oz, h) in [(-6.5 * s, 0.0, 35.0 * s), (6.5 * s, 0.0, 37.0 * s), (0.0, -5.0 * s, 32.0 * s)] {
-                        mb.push_tapered_cylinder(Vec2::new(ox, oz), 16.0 * s, h, 4.8 * s, 0.5 * s, 8, THEME.characters.mob_cave_crystal, true);
+                    for (ox, oz, rad, h) in [
+                        (-6.8 * s, 0.0, 5.4 * s, 21.0 * s),
+                        (6.8 * s, 0.0, 5.6 * s, 22.5 * s),
+                        (0.0, -5.2 * s, 4.6 * s, 18.0 * s),
+                    ] {
+                        mb.push_faceted_gem(
+                            Vec3::new(ox, 17.0 * s + h * 0.4, oz),
+                            rad,
+                            h,
+                            6,
+                            Color::srgb_u8(0xBA, 0xE6, 0xFD),
+                            THEME.characters.mob_cave_crystal,
+                        );
+                    }
+                    for side in [-1.0_f32, 1.0] {
+                        mb.push_faceted_gem(
+                            Vec3::new(side * 15.5 * s, 13.0 * s, 3.0 * s),
+                            3.8 * s,
+                            10.0 * s,
+                            5,
+                            Color::srgb_u8(0xBA, 0xE6, 0xFD),
+                            THEME.characters.mob_cave_crystal,
+                        );
                     }
                     mb.push_beveled_box(Vec3::new(0.0, 8.0 * s, 0.0), Vec3::new(28.0 * s, 12.0 * s, 22.0 * s), 2.6 * s, dark);
                 }
@@ -1289,6 +1679,11 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
             mb.push_beveled_box(Vec3::new(0.0, 12.0 * s, -18.0 * s), Vec3::new(62.0 * s, 6.6 * s, 34.0 * s), 1.8 * s, Color::srgb_u8(0xDC, 0x26, 0x26));
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 22.0 * s, 0.0), Vec3::new(37.5 * s, 26.5 * s, 33.5 * s), 0.0, 0.0, 0.0, 6, 22, body_fill);
             mb.push_beveled_box(Vec3::new(0.0, 47.0 * s, 0.0), Vec3::new(5.4 * s, 4.4 * s, 52.0 * s), 1.0 * s, THEME.characters.king_beetle_stripe);
+            // Позолоченные рёбра надкрылий и боевые мандибулы спереди
+            for side in [-1.0_f32, 1.0] {
+                mb.push_torus_arc(Vec3::new(side * 12.0 * s, 27.0 * s, -2.0 * s), 23.0 * s, 2.2 * s, -0.8, 0.9, 10, 6, side * 0.45, 0.35, 0.0, THEME.characters.king_beetle_gold);
+                mb.push_capsule_segment(Vec3::new(side * 11.0 * s, 16.0 * s, 29.0 * s), Vec3::new(side * 5.0 * s, 15.0 * s, 42.0 * s), 3.6 * s, 0.7 * s, 8, THEME.characters.king_beetle_gold);
+            }
             // 6 мощных лап жука-короля
             for side in [-1.0_f32, 1.0] {
                 for oz in [-16.0 * s, 0.0, 16.0 * s] {
@@ -1299,7 +1694,7 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
                     mb.push_capsule_segment(knee, foot, 3.0 * s, 1.4 * s, 10, INK_DARK);
                 }
             }
-            // Изогнутые золотые рога оленя + многозубчатая корона с жемчужинами
+            // Изогнутые золотые рога оленя + многозубчатая корона с гранёными самоцветами
             for side in [-1.0_f32, 1.0] {
                 let h0 = Vec3::new(side * 16.0 * s, 33.0 * s, 16.0 * s);
                 let h1 = Vec3::new(side * 23.0 * s, 50.0 * s, 20.0 * s);
@@ -1313,7 +1708,7 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
                 let px = a.cos() * 14.5 * s;
                 let pz = a.sin() * 14.5 * s;
                 mb.push_tapered_cylinder(Vec2::new(px, pz), 54.5 * s, 63.0 * s, 3.2 * s, 0.5 * s, 8, THEME.characters.king_beetle_gold, true);
-                mb.push_oriented_ellipsoid(Vec3::new(px, 63.6 * s, pz), Vec3::splat(2.1 * s), 0.0, 0.0, 0.0, 2, 8, THEME.characters.king_beetle_stripe);
+                mb.push_faceted_gem(Vec3::new(px, 64.2 * s, pz), 2.2 * s, 4.0 * s, 6, THEME.characters.eye_glint, THEME.characters.king_beetle_stripe);
             }
             for side in [-1.0_f32, 1.0] {
                 mb.push_oriented_ellipsoid(Vec3::new(side * 12.0 * s, 28.0 * s, 31.5 * s), Vec3::splat(4.0 * s), 0.0, 0.0, 0.0, 3, 12, Color::srgb_u8(0xFE, 0xF0, 0x8A));
@@ -1323,9 +1718,15 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
         BossKind::StumpSnail => {
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 12.0 * s, 0.0), Vec3::new(42.0 * s, 12.5 * s, 22.0 * s), 0.0, 0.0, 0.0, 5, 18, body_fill);
             mb.push_oriented_ellipsoid(Vec3::new(-6.0 * s, 36.0 * s, -4.0 * s), Vec3::splat(30.5 * s), 0.0, 0.0, 0.0, 6, 22, THEME.characters.snail_shell);
-            mb.push_ring_band(Vec3::new(-6.0 * s, 36.0 * s, 26.8 * s), 12.0 * s, 19.5 * s, 4.2 * s, 24, THEME.characters.snail_shell_spiral);
-            mb.push_ring_band(Vec3::new(-6.0 * s, 36.0 * s, 28.2 * s), 4.8 * s, 9.2 * s, 3.0 * s, 18, darken(THEME.characters.snail_shell_spiral, 0.85));
+            mb.push_torus_arc(Vec3::new(-6.0 * s, 36.0 * s, 26.2 * s), 16.0 * s, 3.2 * s, 0.0, std::f32::consts::TAU, 20, 7, 0.0, std::f32::consts::FRAC_PI_2, 0.0, THEME.characters.snail_shell_spiral);
+            mb.push_torus_arc(Vec3::new(-6.0 * s, 36.0 * s, 28.2 * s), 7.4 * s, 2.2 * s, 0.0, std::f32::consts::TAU, 16, 6, 0.0, std::f32::consts::FRAC_PI_2, 0.0, darken(THEME.characters.snail_shell_spiral, 0.85));
+            // Пучки мха, золотой грибок и трутовик на раковине улитки-пня
+            mb.push_oriented_ellipsoid(Vec3::new(-18.0 * s, 60.0 * s, -6.0 * s), Vec3::new(9.5 * s, 4.2 * s, 7.5 * s), 0.0, 0.0, 0.25, 3, 10, Color::srgb_u8(0x16, 0xA3, 0x4A));
+            mb.push_tapered_cylinder(Vec2::new(-10.0 * s, -12.0 * s), 61.0 * s, 70.0 * s, 2.8 * s, 2.2 * s, 8, Color::srgb_u8(0xFF, 0xFB, 0xEB), true);
+            mb.push_dome(Vec3::new(-10.0 * s, 69.5 * s, -12.0 * s), Vec3::new(7.4 * s, 5.0 * s, 7.4 * s), 0.0, 0.0, 0.0, 3, 10, THEME.characters.king_beetle_gold);
+            mb.push_dome(Vec3::new(-28.0 * s, 41.0 * s, 4.0 * s), Vec3::new(9.0 * s, 3.2 * s, 6.5 * s), 0.3, 0.0, 0.0, 3, 10, Color::srgb_u8(0xFB, 0xBF, 0x24));
             mb.push_oriented_ellipsoid(Vec3::new(24.0 * s, 28.0 * s, 8.0 * s), Vec3::new(12.0 * s, 13.5 * s, 12.0 * s), 0.0, 0.0, 0.0, 4, 16, body_fill);
+            mb.push_beveled_box(Vec3::new(25.0 * s, 22.0 * s, 19.2 * s), Vec3::new(8.0 * s, 2.2 * s, 2.0 * s), 0.5 * s, INK_DARK);
             for sx in [20.0 * s, 30.0 * s] {
                 mb.push_capsule_segment(Vec3::new(sx, 37.0 * s, 10.0 * s), Vec3::new(sx, 49.0 * s, 11.5 * s), 2.1 * s, 1.6 * s, 10, INK_DARK);
                 mb.push_oriented_ellipsoid(Vec3::new(sx, 50.5 * s, 11.5 * s), Vec3::splat(4.0 * s), 0.0, 0.0, 0.0, 3, 12, Color::WHITE);
@@ -1337,6 +1738,21 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
             let c = s * 1.24;
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 24.0 * c, 0.0), Vec3::new(30.0 * c, 27.0 * c, 26.0 * c), 0.0, 0.0, 0.0, 6, 22, body_fill);
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 51.0 * c, 0.0), Vec3::splat(22.5 * c), 0.0, 0.0, 0.0, 5, 20, body_fill);
+            // Скульптурный веер хвостовых перьев сзади
+            for tail_ang in [-2.0_f32, -1.57, -1.14] {
+                mb.push_petal_blade(
+                    Vec3::new(0.0, 24.0 * c, -22.0 * c),
+                    tail_ang,
+                    22.0 * c,
+                    9.0 * c,
+                    8.0 * c,
+                    3.0 * c,
+                    accent,
+                    THEME.characters.mondo_crown,
+                );
+            }
+            // Воротник из треснутой яичной скорлупы у основания цыплёнка
+            mb.push_star_prism(Vec3::new(0.0, 12.5 * c, 0.0), 16, 33.0 * c, 26.5 * c, 12.0 * c, 0.2, Color::srgb_u8(0xFF, 0xFB, 0xEB), Color::srgb_u8(0xE2, 0xE8, 0xF0));
             mb.push_oriented_ellipsoid(Vec3::new(-29.0 * c, 24.0 * c, 0.0), Vec3::new(9.8 * c, 15.5 * c, 10.2 * c), 0.0, 0.0, 0.35, 4, 14, accent);
             mb.push_oriented_ellipsoid(Vec3::new(29.0 * c, 24.0 * c, 0.0), Vec3::new(9.8 * c, 15.5 * c, 10.2 * c), 0.0, 0.0, -0.35, 4, 14, accent);
             // Лапки с пальцами
@@ -1357,12 +1773,14 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
             for i in 0..6usize {
                 let a = (i as f32) * std::f32::consts::TAU / 6.0;
                 mb.push_tapered_cylinder(Vec2::new(a.cos() * 14.5 * c, a.sin() * 14.5 * c), 81.5 * c, 90.0 * c, 3.0 * c, 0.4 * c, 8, THEME.characters.mondo_crown, true);
+                mb.push_faceted_gem(Vec3::new(a.cos() * 14.5 * c, 91.0 * c, a.sin() * 14.5 * c), 1.8 * c, 3.2 * c, 5, Color::srgb_u8(0xFB, 0x71, 0x85), Color::srgb_u8(0xE1, 0x1D, 0x48));
             }
             mb.push_capsule_segment(Vec3::new(0.0, 49.0 * c, 20.5 * c), Vec3::new(0.0, 46.5 * c, 32.5 * c), 6.2 * c, 0.8 * c, 12, THEME.characters.chick_beak);
             mb.push_capsule_segment(Vec3::new(0.0, 45.0 * c, 20.5 * c), Vec3::new(0.0, 43.2 * c, 29.0 * c), 4.4 * c, 0.7 * c, 10, darken(THEME.characters.chick_beak, 0.82));
             for side in [-1.0_f32, 1.0] {
                 mb.push_oriented_ellipsoid(Vec3::new(side * 8.8 * c, 54.0 * c, 20.4 * c), Vec3::splat(3.6 * c), 0.0, 0.0, 0.0, 3, 12, INK_DARK);
                 mb.push_oriented_ellipsoid(Vec3::new(side * 8.8 * c + 1.0 * c, 55.2 * c, 23.4 * c), Vec3::splat(1.2 * c), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
+                mb.push_oriented_ellipsoid(Vec3::new(side * 12.2 * c, 48.0 * c, 19.0 * c), Vec3::new(3.4 * c, 2.2 * c, 2.0 * c), 0.0, 0.0, 0.0, 2, 8, THEME.characters.cheek_blush);
             }
         }
         BossKind::CoconutCrab => {
@@ -1381,13 +1799,18 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
             }
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 26.0 * s, 0.0), Vec3::new(36.5 * s, 28.5 * s, 32.5 * s), 0.0, 0.0, 0.0, 6, 22, THEME.characters.coconut_shell);
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 18.0 * s, 18.5 * s), Vec3::new(24.5 * s, 14.5 * s, 14.5 * s), 0.0, 0.0, 0.0, 4, 16, THEME.characters.coconut_meat);
-            // Кокосовые глазки сверху скорлупы + фасеточные глаза краба
+            // Тропические ракушки-наросты на кокосовом панцире
+            for (bx, by, bz) in [(-22.0 * s, 40.0 * s, 8.0 * s), (24.0 * s, 36.0 * s, -6.0 * s), (-10.0 * s, 47.0 * s, -16.0 * s)] {
+                mb.push_faceted_gem(Vec3::new(bx, by, bz), 3.6 * s, 5.2 * s, 5, Color::WHITE, THEME.characters.crystal_cyan);
+            }
+            // Кокосовые глазки сверху скорлупы + глаза краба на стебельках
             for (gx, gz) in [(-7.5 * s, -6.0 * s), (7.5 * s, -6.0 * s), (0.0, -14.0 * s)] {
                 mb.push_oriented_ellipsoid(Vec3::new(gx, 52.8 * s, gz), Vec3::new(3.8 * s, 1.8 * s, 3.8 * s), 0.0, 0.0, 0.0, 2, 8, INK_DARK);
             }
             for side in [-1.0_f32, 1.0] {
-                mb.push_oriented_ellipsoid(Vec3::new(side * 10.5 * s, 28.0 * s, 30.5 * s), Vec3::splat(4.2 * s), 0.0, 0.0, 0.0, 3, 12, THEME.characters.mob_eye_dark);
-                mb.push_oriented_ellipsoid(Vec3::new(side * 10.5 * s + 1.1 * s, 29.2 * s, 34.0 * s), Vec3::splat(1.2 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
+                mb.push_capsule_segment(Vec3::new(side * 9.0 * s, 26.0 * s, 27.0 * s), Vec3::new(side * 11.2 * s, 33.5 * s, 31.0 * s), 2.2 * s, 1.8 * s, 8, body_fill);
+                mb.push_oriented_ellipsoid(Vec3::new(side * 11.2 * s, 34.8 * s, 31.5 * s), Vec3::splat(4.4 * s), 0.0, 0.0, 0.0, 3, 12, THEME.characters.mob_eye_dark);
+                mb.push_oriented_ellipsoid(Vec3::new(side * 11.2 * s + 1.1 * s, 36.0 * s, 35.0 * s), Vec3::splat(1.3 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
             }
         }
         BossKind::TunnelGolem => {
@@ -1406,18 +1829,22 @@ pub fn build_boss_mesh(catalog: &GameCatalog, kind: BossKind, phase: u8, hit_fla
             } else {
                 Color::srgb_u8(0x7D, 0xD3, 0xFC)
             };
-            // Плавающие граненые кристаллы, наплечники и массивные руки голема
+            // Гранёные кристаллы, наплечники и массивные руки-кулаки голема
             for side in [-1.0_f32, 1.0] {
-                mb.push_tapered_cylinder(Vec2::new(side * 36.0 * s, 0.0), 32.0 * s, 69.0 * s, 9.2 * s, 0.6 * s, 8, shard_col, true);
+                mb.push_faceted_gem(Vec3::new(side * 36.0 * s, 52.0 * s, 0.0), 10.2 * s, 38.0 * s, 6, core_col, shard_col);
                 mb.push_beveled_box(Vec3::new(side * 35.0 * s, 44.0 * s, 0.0), Vec3::new(16.0 * s, 12.0 * s, 20.0 * s), 2.6 * s, body_fill);
                 mb.push_beveled_box(Vec3::new(side * 35.0 * s, 20.0 * s, 6.0 * s), Vec3::new(17.0 * s, 32.0 * s, 17.0 * s), 2.8 * s, Color::srgb_u8(0x1E, 0x29, 0x3B));
+                mb.push_beveled_box(Vec3::new(side * 35.0 * s, 7.5 * s, 9.5 * s), Vec3::new(20.0 * s, 12.0 * s, 20.0 * s), 2.6 * s, body_fill);
+                mb.push_faceted_gem(Vec3::new(side * 35.0 * s, 8.5 * s, 19.5 * s), 3.4 * s, 6.2 * s, 4, Color::WHITE, shard_col);
             }
-            // Массивный торс + руническое ядро + шлем с кристаллом
+            // Массивный торс + руническое кольцо вокруг ядра + шлем с надбровьем
             mb.push_beveled_box(Vec3::new(0.0, 26.0 * s, 0.0), Vec3::new(58.0 * s, 48.0 * s, 32.0 * s), 4.8 * s, body_fill);
             mb.push_oriented_ellipsoid(Vec3::new(0.0, 24.0 * s, 16.5 * s), Vec3::splat(11.4 * s), 0.0, 0.0, 0.0, 4, 16, Color::srgb_u8(0x0F, 0x17, 0x2A));
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 24.0 * s, 18.2 * s), Vec3::splat(6.4 * s), 0.0, 0.0, 0.0, 3, 12, core_col);
+            mb.push_torus_arc(Vec3::new(0.0, 24.0 * s, 16.8 * s), 13.5 * s, 1.8 * s, 0.0, std::f32::consts::TAU, 18, 6, 0.0, std::f32::consts::FRAC_PI_2, 0.0, THEME.characters.brass_trim);
+            mb.push_faceted_gem(Vec3::new(0.0, 24.0 * s, 18.2 * s), 7.2 * s, 12.8 * s, 6, Color::WHITE, core_col);
             mb.push_beveled_box(Vec3::new(0.0, 62.0 * s, 0.0), Vec3::new(42.0 * s, 28.0 * s, 28.0 * s), 3.6 * s, body_fill);
-            mb.push_tapered_cylinder(Vec2::new(0.0, 0.0), 74.0 * s, 90.0 * s, 6.4 * s, 0.5 * s, 6, shard_col, true);
+            mb.push_beveled_box(Vec3::new(0.0, 70.0 * s, 13.8 * s), Vec3::new(34.0 * s, 5.2 * s, 6.0 * s), 1.4 * s, THEME.characters.tunnel_arch);
+            mb.push_faceted_gem(Vec3::new(0.0, 82.0 * s, 0.0), 6.8 * s, 17.0 * s, 6, core_col, shard_col);
             mb.push_beveled_box(Vec3::new(0.0, 62.0 * s, 14.2 * s), Vec3::new(28.0 * s, 8.8 * s, 2.8 * s), 0.8 * s, Color::srgb_u8(0x0F, 0x17, 0x2A));
             mb.push_oriented_ellipsoid(Vec3::new(-7.0 * s, 62.0 * s, 15.8 * s), Vec3::splat(3.2 * s), 0.0, 0.0, 0.0, 3, 12, shard_col);
             mb.push_oriented_ellipsoid(Vec3::new(7.0 * s, 62.0 * s, 15.8 * s), Vec3::splat(3.2 * s), 0.0, 0.0, 0.0, 3, 12, shard_col);
@@ -1447,10 +1874,13 @@ pub fn build_robo_mob_mesh(catalog: &GameCatalog, kind: RoboMobKind, hit_flash: 
     if matches!(kind, RoboMobKind::Cogmower | RoboMobKind::GoldenCogmower) {
         mb.push_tapered_cylinder(Vec2::ZERO, 4.0 * s, 14.5 * s, 15.6 * s, 15.6 * s, 24, body_fill, true);
         mb.push_tapered_cylinder(Vec2::ZERO, 14.5 * s, 18.0 * s, 7.0 * s, 6.2 * s, 16, accent, true);
+        mb.push_dome(Vec3::new(0.0, 17.8 * s, 0.0), Vec3::new(6.0 * s, 4.2 * s, 6.0 * s), 0.0, 0.0, 0.0, 3, 12, THEME.characters.brass_trim);
         mb.push_ring_band(Vec3::new(0.0, 14.5 * s, 0.0), 10.5 * s, 15.8 * s, 1.8 * s, 24, darken(body_fill, 0.78));
+        mb.push_torus_arc(Vec3::new(0.0, 6.2 * s, 0.0), 15.8 * s, 1.2 * s, 0.0, std::f32::consts::TAU, 20, 6, 0.0, 0.0, 0.0, THEME.characters.metal_trim);
         mb.push_beveled_box(Vec3::new(0.0, 10.2 * s, 14.2 * s), Vec3::new(14.0 * s, 4.2 * s, 3.2 * s), 0.7 * s, Color::srgb_u8(0x0F, 0x17, 0x2A));
         for side in [-1.0_f32, 1.0] {
             mb.push_oriented_ellipsoid(Vec3::new(side * 3.8 * s, 10.2 * s, 15.6 * s), Vec3::splat(1.7 * s), 0.0, 0.0, 0.0, 2, 8, accent);
+            mb.push_oriented_ellipsoid(Vec3::new(side * 3.8 * s + 0.45 * s, 10.7 * s, 17.0 * s), Vec3::splat(0.55 * s), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
         }
         for t in 0..10usize {
             let a = (t as f32) * std::f32::consts::TAU / 10.0;
@@ -1462,16 +1892,19 @@ pub fn build_robo_mob_mesh(catalog: &GameCatalog, kind: RoboMobKind, hit_flash: 
         let sc = if kind == RoboMobKind::MegaMechsquito { 1.28 * s } else { s };
         mb.push_beveled_box(Vec3::new(0.0, 18.0 * sc, 0.0), Vec3::new(30.4 * sc, 20.4 * sc, 22.4 * sc), 3.2 * sc, body_fill);
         mb.push_beveled_box(Vec3::new(0.0, 20.0 * sc, 11.4 * sc), Vec3::new(20.4 * sc, 6.4 * sc, 2.6 * sc), 0.7 * sc, Color::srgb_u8(0x0F, 0x17, 0x2A));
+        mb.push_faceted_gem(Vec3::new(0.0, 13.0 * sc, 11.8 * sc), 3.2 * sc, 5.4 * sc, 6, Color::WHITE, accent);
         for side in [-1.0_f32, 1.0] {
             mb.push_oriented_ellipsoid(Vec3::new(side * 4.5 * sc, 20.0 * sc, 12.8 * sc), Vec3::splat(2.3 * sc), 0.0, 0.0, 0.0, 3, 10, accent);
             mb.push_oriented_ellipsoid(Vec3::new(side * 4.5 * sc + 0.55 * sc, 20.6 * sc, 14.8 * sc), Vec3::splat(0.75 * sc), 0.0, 0.0, 0.0, 2, 6, THEME.characters.eye_glint);
             mb.push_beveled_box(Vec3::new(side * 15.6 * sc, 18.0 * sc, 0.0), Vec3::new(2.4 * sc, 9.6 * sc, 8.6 * sc), 0.5 * sc, THEME.characters.metal_trim);
+            mb.push_capsule_segment(Vec3::new(side * 6.0 * sc, 28.0 * sc, -2.5 * sc), Vec3::new(side * 22.0 * sc, 29.8 * sc, -5.5 * sc), 0.8 * sc, 0.35 * sc, 6, THEME.characters.metal_trim);
         }
         mb.push_oriented_ellipsoid(Vec3::new(-14.5 * sc, 28.0 * sc, -4.0 * sc), Vec3::new(11.2 * sc, 2.0 * sc, 5.6 * sc), 0.0, -0.35, 0.25, 3, 14, Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.74));
         mb.push_oriented_ellipsoid(Vec3::new(14.5 * sc, 28.0 * sc, -4.0 * sc), Vec3::new(11.2 * sc, 2.0 * sc, 5.6 * sc), 0.0, 0.35, -0.25, 3, 14, Color::srgba(56.0 / 255.0, 189.0 / 255.0, 248.0 / 255.0, 0.74));
         mb.push_capsule_segment(Vec3::new(0.0, 14.0 * sc, -11.0 * sc), Vec3::new(0.0, 16.5 * sc, -19.0 * sc), 3.0 * sc, 0.4 * sc, 10, accent);
         for sx in [-5.5 * sc, 5.5 * sc] {
             mb.push_capsule_segment(Vec3::new(sx, 27.5 * sc, 3.0 * sc), Vec3::new(sx * 1.25, 34.0 * sc, 5.0 * sc), 1.0 * sc, 0.7 * sc, 8, accent);
+            mb.push_oriented_ellipsoid(Vec3::new(sx * 1.25, 34.6 * sc, 5.0 * sc), Vec3::splat(1.3 * sc), 0.0, 0.0, 0.0, 2, 6, THEME.characters.brass_trim);
         }
     }
 
@@ -1517,13 +1950,16 @@ pub fn build_ant_mob_mesh(catalog: &GameCatalog, kind: AntMobVariantKind, hit_fl
         }
     }
     if is_flying {
-        mb.push_oriented_ellipsoid(Vec3::new(-12.5 * s, 20.5 * s, -2.0 * s), Vec3::new(10.5 * s, 2.0 * s, 5.0 * s), 0.0, -0.35, 0.25, 3, 14, Color::srgba(224.0 / 255.0, 242.0 / 255.0, 254.0 / 255.0, 0.85));
-        mb.push_oriented_ellipsoid(Vec3::new(12.5 * s, 20.5 * s, -2.0 * s), Vec3::new(10.5 * s, 2.0 * s, 5.0 * s), 0.0, 0.35, -0.25, 3, 14, Color::srgba(224.0 / 255.0, 242.0 / 255.0, 254.0 / 255.0, 0.85));
+        for side in [-1.0_f32, 1.0] {
+            mb.push_oriented_ellipsoid(Vec3::new(side * 12.5 * s, 20.5 * s, -2.0 * s), Vec3::new(10.5 * s, 2.0 * s, 5.0 * s), 0.0, side * 0.35, -side * 0.25, 3, 14, Color::srgba(224.0 / 255.0, 242.0 / 255.0, 254.0 / 255.0, 0.85));
+            mb.push_capsule_segment(Vec3::new(side * 4.5 * s, 20.0 * s, -0.5 * s), Vec3::new(side * 20.0 * s, 22.0 * s, -3.5 * s), 0.75 * s, 0.3 * s, 6, INK_DARK);
+        }
     }
 
     // Брюшко, грудь, голова, жвалы и антенны
     mb.push_oriented_ellipsoid(Vec3::new(0.0, 11.5 * s, -9.5 * s), Vec3::new(9.6 * s, 9.0 * s, 10.8 * s), 0.0, 0.0, 0.0, 5, 18, fill);
     mb.push_ring_band(Vec3::new(0.0, 12.0 * s, -9.5 * s), 7.2 * s, 9.9 * s, 3.6 * s, 18, accent);
+    mb.push_capsule_segment(Vec3::new(0.0, 11.0 * s, -18.5 * s), Vec3::new(0.0, 13.0 * s, -24.5 * s), 1.6 * s, 0.3 * s, 8, INK_DARK);
     mb.push_oriented_ellipsoid(Vec3::new(0.0, 13.0 * s, 0.5 * s), Vec3::splat(7.2 * s), 0.0, 0.0, 0.0, 4, 14, fill);
     mb.push_oriented_ellipsoid(Vec3::new(0.0, 15.0 * s, 10.5 * s), Vec3::new(8.0 * s, 7.2 * s, 7.2 * s), 0.0, 0.0, 0.0, 4, 16, fill);
     for sx in [-4.5 * s, 4.5 * s] {
@@ -1532,6 +1968,7 @@ pub fn build_ant_mob_mesh(catalog: &GameCatalog, kind: AntMobVariantKind, hit_fl
     }
     if matches!(kind, AntMobVariantKind::ArmyAnt | AntMobVariantKind::GiantAnt) {
         mb.push_tapered_cylinder(Vec2::new(0.0, 0.5 * s), 18.0 * s, 26.5 * s, 3.0 * s, 0.4 * s, 8, accent, true);
+        mb.push_ring_band(Vec3::new(0.0, 18.0 * s, 0.5 * s), 2.8 * s, 4.2 * s, 1.4 * s, 10, THEME.characters.metal_trim);
     }
     for side in [-1.0_f32, 1.0] {
         mb.push_oriented_ellipsoid(Vec3::new(side * 2.8 * s, 17.0 * s, 16.6 * s), Vec3::splat(2.1 * s), 0.0, 0.0, 0.0, 3, 10, THEME.effects.token_bg);

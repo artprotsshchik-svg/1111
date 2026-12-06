@@ -16,7 +16,8 @@ use crate::render::EntityInfoHotspot;
 use crate::theme::{parse_theme_color_or, GraphicsSettings, THEME};
 
 use super::common::{
-    spawn_action_button, spawn_badge, spawn_label, BtnVariant, UiPalette,
+    spawn_action_button, spawn_badge, spawn_entity_portrait, spawn_label, spawn_label_shadowed,
+    spawn_rank_crest_icon, BtnVariant, UiPalette,
 };
 use super::{animated_panel_components, UiAction, UiState};
 
@@ -83,19 +84,27 @@ pub fn spawn_pause_modal(
                         );
                         if let Some(ref m) = mastery {
                             let col = parse_theme_color_or(&m.rank.color, UiPalette::ACCENT_GOLD);
-                            spawn_badge(
-                                hdr,
-                                format!(
-                                    "{} {}: {}",
-                                    pick(lang, "Ранг", "Rank"),
-                                    m.rank.rank,
-                                    mastery_rank_title(catalog, m.rank.rank, lang)
-                                ),
-                                UiPalette::CARD_GOLD,
-                                col,
-                                col,
-                                d.font_xs,
-                            );
+                            hdr.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|rank_row| {
+                                spawn_rank_crest_icon(rank_row, 24.0, col);
+                                spawn_badge(
+                                    rank_row,
+                                    format!(
+                                        "{} {}: {}",
+                                        pick(lang, "Ранг", "Rank"),
+                                        m.rank.rank,
+                                        mastery_rank_title(catalog, m.rank.rank, lang)
+                                    ),
+                                    UiPalette::CARD_GOLD,
+                                    col,
+                                    col,
+                                    d.font_xs,
+                                );
+                            });
                         }
                     });
 
@@ -401,16 +410,25 @@ pub fn spawn_entity_inspect_popover(
             } else {
                 pick(lang, "МОБ", "MOB")
             };
-            spawn_label(
-                hdr,
-                format!("[{tag}] {}{}", pick(lang, "Ур.", "Lv."), hotspot.level),
-                d.font_sm,
-                if hotspot.is_boss {
-                    UiPalette::ACCENT_RED
-                } else {
-                    UiPalette::ACCENT_GOLD
-                },
-            );
+            let tag_col = if hotspot.is_boss {
+                UiPalette::ACCENT_RED
+            } else {
+                UiPalette::ACCENT_GOLD
+            };
+            hdr.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(7.0),
+                ..default()
+            })
+            .with_children(|title_row| {
+                spawn_entity_portrait(title_row, 28.0, kind, tag_col);
+                spawn_label_shadowed(
+                    title_row,
+                    format!("[{tag}] {}{}", pick(lang, "Ур.", "Lv."), hotspot.level),
+                    d.font_sm,
+                    tag_col,
+                );
+            });
             spawn_action_button(
                 hdr,
                 UiAction::CloseInspectEntity,
@@ -563,8 +581,10 @@ fn spawn_inspect_drop_list(
                 .with_children(|left| {
                     left.spawn((
                         Node {
-                            width: Val::Px(28.0),
-                            height: Val::Px(22.0),
+                            width: Val::Px(30.0),
+                            height: Val::Px(24.0),
+                            position_type: PositionType::Relative,
+                            overflow: Overflow::clip(),
                             justify_content: JustifyContent::Center,
                             align_items: AlignItems::Center,
                             border: UiRect::all(Val::Px(1.5)),
@@ -576,7 +596,18 @@ fn spawn_inspect_drop_list(
                         BorderColor::all(icon_color),
                     ))
                     .with_children(|icon_box| {
-                        spawn_label(icon_box, entry.glyph, d.font_xs, icon_color);
+                        icon_box.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Px(0.0),
+                                right: Val::Px(0.0),
+                                top: Val::Px(0.0),
+                                height: Val::Percent(38.0),
+                                ..default()
+                            },
+                            BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.12)),
+                        ));
+                        spawn_label_shadowed(icon_box, entry.glyph, d.font_xs, icon_color);
                     });
 
                     let count_str = if entry.count > 1

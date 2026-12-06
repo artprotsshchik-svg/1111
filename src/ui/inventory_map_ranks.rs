@@ -31,8 +31,10 @@ use crate::i18n::{format_cooldown_ui, format_num_ui, hotbar_short_label};
 use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
-    dominant_color_ui, now_epoch_ms, spawn_action_button, spawn_badge, spawn_label,
-    spawn_progress_bar, BtnVariant, ButtonBaseBg, UiPalette,
+    dominant_color_ui, now_epoch_ms, spawn_action_button, spawn_badge, spawn_gear_icon,
+    spawn_honey_drop_icon, spawn_label, spawn_pollen_flower_icon, spawn_progress_bar,
+    spawn_rank_crest_icon, spawn_resource_pip_icon, spawn_sticker_icon, BtnVariant, ButtonBaseBg,
+    GearIconKind, UiPalette,
 };
 use super::{DraggableBagItem, HotbarSlotDropTarget, UiAction, UiState};
 
@@ -122,6 +124,7 @@ pub fn spawn_inventory_tab(
                     HotbarSlotDropTarget(idx),
                     Node {
                         padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                        column_gap: Val::Px(6.0),
                         border: UiRect::new(Val::Px(2.0), Val::Px(2.0), Val::Px(2.0), Val::Px(4.0)),
                         border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
                         align_items: AlignItems::Center,
@@ -132,6 +135,23 @@ pub fn spawn_inventory_tab(
                     BorderColor::all(border),
                 ))
                 .with_children(|btn| {
+                    if let Some(iid) = hotbar_assignable_to_item_id(slot_id) {
+                        let item_col = catalog
+                            .equipment
+                            .unified_item_defs
+                            .get(&iid)
+                            .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                            .unwrap_or(UiPalette::ACCENT_GOLD);
+                        spawn_resource_pip_icon(btn, 16.0, iid, item_col);
+                    } else {
+                        spawn_gear_icon(
+                            btn,
+                            16.0,
+                            GearIconKind::Sprinkler,
+                            UiPalette::ACCENT_BLUE,
+                            UiPalette::TEXT,
+                        );
+                    }
                     btn.spawn((
                         Text::new(format!(
                             "[{key}] {} ({cnt})",
@@ -438,24 +458,58 @@ pub fn spawn_inventory_tab(
                     }),
                 ))
                 .with_children(|row| {
+                    let item_col = catalog
+                        .equipment
+                        .unified_item_defs
+                        .get(&item_id)
+                        .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                        .unwrap_or(UiPalette::ACCENT_GOLD);
                     row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        max_width: Val::Px(500.0),
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(10.0),
+                        max_width: Val::Px(540.0),
                         ..default()
                     })
-                    .with_children(|info| {
-                        let d = THEME.ui_design;
-                        spawn_label(
-                            info,
-                            format!("{name} x{count}"),
-                            d.font_body,
-                            if count > 0 {
-                                UiPalette::ACCENT_GOLD
-                            } else {
-                                UiPalette::TEXT_MUTED
+                    .with_children(|left| {
+                        left.spawn((
+                            Node {
+                                width: Val::Px(32.0),
+                                height: Val::Px(32.0),
+                                flex_shrink: 0.0,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
+                                ..default()
                             },
-                        );
-                        spawn_label(info, desc, d.font_xs, UiPalette::TEXT_MUTED);
+                            BackgroundColor(UiPalette::PANEL_HEADER),
+                            BorderColor::all(if count > 0 {
+                                item_col
+                            } else {
+                                UiPalette::BORDER_WOOD
+                            }),
+                        ))
+                        .with_children(|icon_frame| {
+                            spawn_resource_pip_icon(icon_frame, 22.0, item_id, item_col);
+                        });
+                        left.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            ..default()
+                        })
+                        .with_children(|info| {
+                            let d = THEME.ui_design;
+                            spawn_label(
+                                info,
+                                format!("{name} x{count}"),
+                                d.font_body,
+                                if count > 0 {
+                                    UiPalette::ACCENT_GOLD
+                                } else {
+                                    UiPalette::TEXT_MUTED
+                                },
+                            );
+                            spawn_label(info, desc, d.font_xs, UiPalette::TEXT_MUTED);
+                        });
                     });
                     if count > 0 {
                         spawn_badge(
@@ -505,14 +559,27 @@ pub fn spawn_inventory_tab(
                             .map(|d| parse_theme_color_or(&d.color, UiPalette::ACCENT_GOLD))
                             .unwrap_or(UiPalette::ACCENT_GOLD);
                         let short = item_short_name(catalog, item_id, lang);
-                        spawn_badge(
-                            bag,
-                            format!("{short}: {count}"),
-                            UiPalette::PANEL_SUBTLE,
-                            col,
-                            UiPalette::TEXT,
-                            11.5,
-                        );
+                        bag.spawn((
+                            Node {
+                                padding: UiRect::axes(
+                                    Val::Px(THEME.ui_design.space_2),
+                                    Val::Px(3.0),
+                                ),
+                                column_gap: Val::Px(5.0),
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(
+                                    THEME.ui_design.radius_sm,
+                                )),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::PANEL_SUBTLE),
+                            BorderColor::all(col),
+                        ))
+                        .with_children(|chip| {
+                            spawn_resource_pip_icon(chip, 16.0, item_id, col);
+                            spawn_label(chip, format!("{short}: {count}"), 11.5, UiPalette::TEXT);
+                        });
                     }
                 }
             });
@@ -579,42 +646,57 @@ pub fn spawn_map_tab(
                     ..default()
                 })
                 .with_children(|pol| {
-                    spawn_badge(
-                        pol,
-                        format!(
-                            "{}: {}",
-                            pick(lang, "Б", "W"),
-                            format_num_ui(save.stats.pollen_by_color.white, lang)
+                    for (txt, bg, col) in [
+                        (
+                            format!(
+                                "{}: {}",
+                                pick(lang, "Б", "W"),
+                                format_num_ui(save.stats.pollen_by_color.white, lang)
+                            ),
+                            UiPalette::PANEL_SUBTLE,
+                            UiPalette::POLLEN_WHITE,
                         ),
-                        UiPalette::PANEL_SUBTLE,
-                        UiPalette::POLLEN_WHITE,
-                        UiPalette::POLLEN_WHITE,
-                        11.0,
-                    );
-                    spawn_badge(
-                        pol,
-                        format!(
-                            "{}: {}",
-                            pick(lang, "С", "B"),
-                            format_num_ui(save.stats.pollen_by_color.blue, lang)
+                        (
+                            format!(
+                                "{}: {}",
+                                pick(lang, "С", "B"),
+                                format_num_ui(save.stats.pollen_by_color.blue, lang)
+                            ),
+                            UiPalette::CARD_INFO,
+                            UiPalette::POLLEN_BLUE,
                         ),
-                        UiPalette::CARD_INFO,
-                        UiPalette::POLLEN_BLUE,
-                        UiPalette::POLLEN_BLUE,
-                        11.0,
-                    );
-                    spawn_badge(
-                        pol,
-                        format!(
-                            "{}: {}",
-                            pick(lang, "К", "R"),
-                            format_num_ui(save.stats.pollen_by_color.red, lang)
+                        (
+                            format!(
+                                "{}: {}",
+                                pick(lang, "К", "R"),
+                                format_num_ui(save.stats.pollen_by_color.red, lang)
+                            ),
+                            UiPalette::CARD_DANGER,
+                            UiPalette::POLLEN_RED,
                         ),
-                        UiPalette::CARD_DANGER,
-                        UiPalette::POLLEN_RED,
-                        UiPalette::POLLEN_RED,
-                        11.0,
-                    );
+                    ] {
+                        pol.spawn((
+                            Node {
+                                padding: UiRect::axes(
+                                    Val::Px(THEME.ui_design.space_2),
+                                    Val::Px(3.0),
+                                ),
+                                column_gap: Val::Px(4.0),
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(
+                                    THEME.ui_design.radius_sm,
+                                )),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            BackgroundColor(bg),
+                            BorderColor::all(col),
+                        ))
+                        .with_children(|chip| {
+                            spawn_pollen_flower_icon(chip, 14.0, col);
+                            spawn_label(chip, txt, 11.0, col);
+                        });
+                    }
                 });
             });
 
@@ -749,6 +831,7 @@ pub fn spawn_map_tab(
                         BorderColor::all(UiPalette::ACCENT_GOLD),
                     ))
                     .with_children(|h| {
+                        spawn_honey_drop_icon(h, 15.0);
                         spawn_label(h, pick(lang, "УЛЕЙ", "HIVE"), 10.5, UiPalette::ACCENT_GOLD);
                     });
 
@@ -985,12 +1068,20 @@ pub fn spawn_map_tab(
                             ..default()
                         })
                         .with_children(|top| {
-                            spawn_label(
-                                top,
-                                field_short_name(catalog, f.id, lang),
-                                THEME.ui_design.font_sm,
-                                dom_col,
-                            );
+                            top.spawn(Node {
+                                column_gap: Val::Px(5.0),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|fname| {
+                                spawn_pollen_flower_icon(fname, 13.0, dom_col);
+                                spawn_label(
+                                    fname,
+                                    field_short_name(catalog, f.id, lang),
+                                    THEME.ui_design.font_sm,
+                                    dom_col,
+                                );
+                            });
                             top.spawn(Node {
                                 column_gap: Val::Px(4.0),
                                 align_items: AlignItems::Center,
@@ -1619,41 +1710,49 @@ pub fn spawn_ranks_tab(
             ),
             |sec| {
             let col = parse_theme_color_or(&mastery.rank.color, UiPalette::ACCENT_GOLD);
-            spawn_label(
-                sec,
-                match lang {
-                    AppLanguage::Ru => format!(
-                        "Ранг {}: {} ({} очк.{})",
-                        mastery.rank.rank,
-                        mastery_rank_title(catalog, mastery.rank.rank, lang),
-                        format_num_ui(mastery.points, lang),
-                        mastery
-                            .next_rank
-                            .as_ref()
-                            .map(|n| format!(
-                                " / След.: {}",
-                                format_num_ui(n.required_points, lang)
-                            ))
-                            .unwrap_or_default()
-                    ),
-                    AppLanguage::En => format!(
-                        "Rank {}: {} ({} pts{})",
-                        mastery.rank.rank,
-                        mastery_rank_title(catalog, mastery.rank.rank, lang),
-                        format_num_ui(mastery.points, lang),
-                        mastery
-                            .next_rank
-                            .as_ref()
-                            .map(|n| format!(
-                                " / Next: {}",
-                                format_num_ui(n.required_points, lang)
-                            ))
-                            .unwrap_or_default()
-                    ),
-                },
-                13.5,
-                col,
-            );
+            sec.spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                ..default()
+            })
+            .with_children(|hdr| {
+                spawn_rank_crest_icon(hdr, 28.0, col);
+                spawn_label(
+                    hdr,
+                    match lang {
+                        AppLanguage::Ru => format!(
+                            "Ранг {}: {} ({} очк.{})",
+                            mastery.rank.rank,
+                            mastery_rank_title(catalog, mastery.rank.rank, lang),
+                            format_num_ui(mastery.points, lang),
+                            mastery
+                                .next_rank
+                                .as_ref()
+                                .map(|n| format!(
+                                    " / След.: {}",
+                                    format_num_ui(n.required_points, lang)
+                                ))
+                                .unwrap_or_default()
+                        ),
+                        AppLanguage::En => format!(
+                            "Rank {}: {} ({} pts{})",
+                            mastery.rank.rank,
+                            mastery_rank_title(catalog, mastery.rank.rank, lang),
+                            format_num_ui(mastery.points, lang),
+                            mastery
+                                .next_rank
+                                .as_ref()
+                                .map(|n| format!(
+                                    " / Next: {}",
+                                    format_num_ui(n.required_points, lang)
+                                ))
+                                .unwrap_or_default()
+                        ),
+                    },
+                    13.5,
+                    col,
+                );
+            });
             spawn_progress_bar(
                 sec,
                 mastery.progress_ratio as f32,
@@ -1789,48 +1888,58 @@ pub fn spawn_ranks_tab(
                     BorderColor::all(UiPalette::BORDER_WOOD),
                 ))
                 .with_children(|row| {
+                    let st_accent = parse_theme_color_or(&st.accent_color, UiPalette::ACCENT_GOLD);
                     row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(2.0),
-                        max_width: Val::Px(420.0),
+                        column_gap: Val::Px(10.0),
+                        align_items: AlignItems::Center,
+                        max_width: Val::Px(460.0),
                         ..default()
                     })
-                    .with_children(|info| {
-                        let d = THEME.ui_design;
-                        spawn_label(
-                            info,
-                            match lang {
-                                AppLanguage::Ru => format!(
-                                    "{} [{}] (В наличии: {owned})",
-                                    sticker_name(catalog, st.id, lang),
-                                    sticker_rarity_label(st.rarity, lang)
-                                ),
-                                AppLanguage::En => format!(
-                                    "{} [{}] (Owned: {owned})",
-                                    sticker_name(catalog, st.id, lang),
-                                    sticker_rarity_label(st.rarity, lang)
-                                ),
-                            },
-                            d.font_body,
-                            parse_theme_color_or(&st.accent_color, UiPalette::ACCENT_GOLD),
-                        );
-                        spawn_label(
-                            info,
-                            match lang {
-                                AppLanguage::Ru => format!(
-                                    "Стек: {} | Источник: {}",
-                                    sticker_stack_bonus_label(catalog, st.id, lang),
-                                    sticker_source_hint(catalog, st.id, lang)
-                                ),
-                                AppLanguage::En => format!(
-                                    "Stack: {} | Source: {}",
-                                    sticker_stack_bonus_label(catalog, st.id, lang),
-                                    sticker_source_hint(catalog, st.id, lang)
-                                ),
-                            },
-                            d.font_xs,
-                            UiPalette::TEXT_MUTED,
-                        );
+                    .with_children(|left| {
+                        spawn_sticker_icon(left, 34.0, st.id, st_accent);
+                        left.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(2.0),
+                            max_width: Val::Px(400.0),
+                            ..default()
+                        })
+                        .with_children(|info| {
+                            let d = THEME.ui_design;
+                            spawn_label(
+                                info,
+                                match lang {
+                                    AppLanguage::Ru => format!(
+                                        "{} [{}] (В наличии: {owned})",
+                                        sticker_name(catalog, st.id, lang),
+                                        sticker_rarity_label(st.rarity, lang)
+                                    ),
+                                    AppLanguage::En => format!(
+                                        "{} [{}] (Owned: {owned})",
+                                        sticker_name(catalog, st.id, lang),
+                                        sticker_rarity_label(st.rarity, lang)
+                                    ),
+                                },
+                                d.font_body,
+                                st_accent,
+                            );
+                            spawn_label(
+                                info,
+                                match lang {
+                                    AppLanguage::Ru => format!(
+                                        "Стек: {} | Источник: {}",
+                                        sticker_stack_bonus_label(catalog, st.id, lang),
+                                        sticker_source_hint(catalog, st.id, lang)
+                                    ),
+                                    AppLanguage::En => format!(
+                                        "Stack: {} | Source: {}",
+                                        sticker_stack_bonus_label(catalog, st.id, lang),
+                                        sticker_source_hint(catalog, st.id, lang)
+                                    ),
+                                },
+                                d.font_xs,
+                                UiPalette::TEXT_MUTED,
+                            );
+                        });
                     });
                     row.spawn(Node {
                         column_gap: Val::Px(THEME.ui_design.space_2),
@@ -2031,27 +2140,35 @@ pub fn spawn_ranks_tab(
                         ..default()
                     })
                     .with_children(|top| {
-                        spawn_label(
-                            top,
-                            match lang {
-                                AppLanguage::Ru => format!(
-                                    "{} (Ур. {}/5 | {} / {})",
-                                    badge_name(catalog, bv.badge.id, lang),
-                                    bv.claimed_tier,
-                                    format_num_ui(bv.value, lang),
-                                    format_num_ui(target_val, lang),
-                                ),
-                                AppLanguage::En => format!(
-                                    "{} (Tier {}/5 | {} / {})",
-                                    badge_name(catalog, bv.badge.id, lang),
-                                    bv.claimed_tier,
-                                    format_num_ui(bv.value, lang),
-                                    format_num_ui(target_val, lang),
-                                ),
-                            },
-                            d.font_sm,
-                            bcol,
-                        );
+                        top.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|title_row| {
+                            spawn_rank_crest_icon(title_row, 20.0, bcol);
+                            spawn_label(
+                                title_row,
+                                match lang {
+                                    AppLanguage::Ru => format!(
+                                        "{} (Ур. {}/5 | {} / {})",
+                                        badge_name(catalog, bv.badge.id, lang),
+                                        bv.claimed_tier,
+                                        format_num_ui(bv.value, lang),
+                                        format_num_ui(target_val, lang),
+                                    ),
+                                    AppLanguage::En => format!(
+                                        "{} (Tier {}/5 | {} / {})",
+                                        badge_name(catalog, bv.badge.id, lang),
+                                        bv.claimed_tier,
+                                        format_num_ui(bv.value, lang),
+                                        format_num_ui(target_val, lang),
+                                    ),
+                                },
+                                d.font_sm,
+                                bcol,
+                            );
+                        });
                         if let Some(next_cl) = bv.next_claimable_tier {
                             spawn_action_button(
                                 top,

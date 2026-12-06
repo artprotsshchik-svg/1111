@@ -22,8 +22,8 @@ use crate::i18n::{branch_tag_label, format_num_ui};
 use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
-    now_epoch_ms, pollen_color_ui, spawn_action_button, spawn_badge, spawn_label, BtnVariant,
-    UiPalette,
+    now_epoch_ms, pollen_color_ui, spawn_action_button, spawn_badge, spawn_gear_icon,
+    spawn_label, spawn_resource_pip_icon, BtnVariant, GearIconKind, UiPalette,
 };
 use super::{ShopSubtab, UiAction, UiState};
 
@@ -127,6 +127,7 @@ fn format_buy_tickets(amount: f64, lang: AppLanguage) -> String {
 
 fn shop_item_row(
     parent: &mut ChildSpawnerCommands,
+    icon_kind: GearIconKind,
     name: &str,
     desc: &str,
     name_color: Color,
@@ -147,6 +148,7 @@ fn shop_item_row(
                 align_items: AlignItems::Center,
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: Val::Px(d.space_2),
+                column_gap: Val::Px(d.space_2),
                 border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
                 ..default()
@@ -164,14 +166,39 @@ fn shop_item_row(
         ))
         .with_children(|row| {
             row.spawn(Node {
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(d.space_1),
-                max_width: Val::Px(460.0),
+                column_gap: Val::Px(d.space_2),
+                align_items: AlignItems::Center,
+                max_width: Val::Px(490.0),
                 ..default()
             })
-            .with_children(|info| {
-                spawn_label(info, name, d.font_body, name_color);
-                spawn_label(info, desc, d.font_xs, UiPalette::TEXT_MUTED);
+            .with_children(|left| {
+                left.spawn((
+                    Node {
+                        width: Val::Px(36.0),
+                        height: Val::Px(36.0),
+                        flex_shrink: 0.0,
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        border: UiRect::all(Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::PANEL_HEADER),
+                    BorderColor::all(name_color),
+                ))
+                .with_children(|icon_frame| {
+                    spawn_gear_icon(icon_frame, 24.0, icon_kind, name_color, UiPalette::ACCENT_GOLD);
+                });
+                left.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(d.space_1),
+                    flex_shrink: 1.0,
+                    ..default()
+                })
+                .with_children(|info| {
+                    spawn_label(info, name, d.font_body, name_color);
+                    spawn_label(info, desc, d.font_xs, UiPalette::TEXT_MUTED);
+                });
             });
             if equipped {
                 spawn_badge(
@@ -270,13 +297,43 @@ fn spawn_gear_subtab(
                 ))
                 .with_children(|row| {
                     row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(d.space_1),
-                        max_width: Val::Px(480.0),
+                        column_gap: Val::Px(d.space_2),
+                        align_items: AlignItems::Center,
+                        max_width: Val::Px(510.0),
                         ..default()
                     })
-                    .with_children(|info| {
-                        spawn_label(info, tool_name(catalog, tool.id, lang), d.font_body, tool_col);
+                    .with_children(|left| {
+                        left.spawn((
+                            Node {
+                                width: Val::Px(40.0),
+                                height: Val::Px(40.0),
+                                flex_shrink: 0.0,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::PANEL_HEADER),
+                            BorderColor::all(tool_col),
+                        ))
+                        .with_children(|icon_frame| {
+                            spawn_gear_icon(
+                                icon_frame,
+                                28.0,
+                                GearIconKind::Tool,
+                                tool_col,
+                                UiPalette::ACCENT_GOLD,
+                            );
+                        });
+                        left.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(d.space_1),
+                            flex_shrink: 1.0,
+                            ..default()
+                        })
+                        .with_children(|info| {
+                            spawn_label(info, tool_name(catalog, tool.id, lang), d.font_body, tool_col);
                         let stats_line = match lang {
                             AppLanguage::Ru => format!(
                                 "Пыльца/слой: ~{} (Сила {}) | Слои: {} | Взмах: {:.2}/с ({:.2}с) | {}",
@@ -346,6 +403,7 @@ fn spawn_gear_subtab(
                                 UiPalette::ACCENT_GOLD,
                             );
                         }
+                        });
                     });
                     if equipped {
                         spawn_badge(
@@ -402,6 +460,7 @@ fn spawn_gear_subtab(
             );
             shop_item_row(
                 sec,
+                GearIconKind::Backpack,
                 backpack_name(catalog, pack.id, lang),
                 &desc,
                 parse_theme_color_or(&pack.accent_color, UiPalette::ACCENT_GOLD),
@@ -447,6 +506,7 @@ fn spawn_gear_subtab(
                 };
                 shop_item_row(
                     sec,
+                    GearIconKind::Sprinkler,
                     sprinkler_name(catalog, sp.id, lang),
                     &desc,
                     parse_theme_color_or(&sp.accent_color, UiPalette::ACCENT_BLUE),
@@ -502,6 +562,7 @@ fn spawn_equipment_subtab(
                 );
                 shop_item_row(
                     sec,
+                    GearIconKind::Mask,
                     &title,
                     mask_description(catalog, item.id, lang),
                     parse_theme_color_or(&item.accent_color, UiPalette::ACCENT_GOLD),
@@ -528,6 +589,7 @@ fn spawn_equipment_subtab(
                 );
                 shop_item_row(
                     sec,
+                    GearIconKind::Boots,
                     &title,
                     boots_description(catalog, item.id, lang),
                     parse_theme_color_or(&item.accent_color, UiPalette::ACCENT_GOLD),
@@ -554,6 +616,7 @@ fn spawn_equipment_subtab(
                 );
                 shop_item_row(
                     sec,
+                    GearIconKind::Belt,
                     &title,
                     belt_description(catalog, item.id, lang),
                     parse_theme_color_or(&item.accent_color, UiPalette::ACCENT_GOLD),
@@ -588,6 +651,7 @@ fn spawn_equipment_subtab(
                 );
                 shop_item_row(
                     sec,
+                    GearIconKind::Guard,
                     &title,
                     guard_description(catalog, item.id, lang),
                     parse_theme_color_or(&item.accent_color, UiPalette::ACCENT_BLUE),
@@ -619,6 +683,7 @@ fn spawn_equipment_subtab(
                 );
                 shop_item_row(
                     sec,
+                    GearIconKind::Guard,
                     &title,
                     guard_description(catalog, item.id, lang),
                     parse_theme_color_or(&item.accent_color, UiPalette::ACCENT_RED),
@@ -683,17 +748,49 @@ fn spawn_boosts_subtab(
                     BorderColor::all(UiPalette::BORDER_WOOD),
                 ))
                 .with_children(|row| {
-                    spawn_label(
-                        row,
-                        format!(
-                            "{} ({}: {owned}) — {}",
-                            hotbar_item_name(catalog, def.id, lang),
-                            pick(lang, "В наличии", "Owned"),
-                            hotbar_item_description(catalog, def.id, lang)
-                        ),
-                        d.font_sm,
-                        UiPalette::TEXT,
-                    );
+                    let iid = ItemId::from(cid);
+                    let item_col = catalog
+                        .equipment
+                        .unified_item_defs
+                        .get(&iid)
+                        .map(|u| parse_theme_color_or(&u.color, UiPalette::ACCENT_GOLD))
+                        .unwrap_or(UiPalette::ACCENT_GOLD);
+                    row.spawn(Node {
+                        column_gap: Val::Px(d.space_2),
+                        align_items: AlignItems::Center,
+                        max_width: Val::Px(460.0),
+                        ..default()
+                    })
+                    .with_children(|left| {
+                        left.spawn((
+                            Node {
+                                width: Val::Px(32.0),
+                                height: Val::Px(32.0),
+                                flex_shrink: 0.0,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::PANEL_HEADER),
+                            BorderColor::all(item_col),
+                        ))
+                        .with_children(|icon_frame| {
+                            spawn_resource_pip_icon(icon_frame, 22.0, iid, item_col);
+                        });
+                        spawn_label(
+                            left,
+                            format!(
+                                "{} ({}: {owned}) — {}",
+                                hotbar_item_name(catalog, def.id, lang),
+                                pick(lang, "В наличии", "Owned"),
+                                hotbar_item_description(catalog, def.id, lang)
+                            ),
+                            d.font_sm,
+                            UiPalette::TEXT,
+                        );
+                    });
                     row.spawn(Node {
                         column_gap: Val::Px(d.space_2),
                         ..default()
@@ -766,29 +863,55 @@ fn spawn_boosts_subtab(
                     BorderColor::all(UiPalette::BORDER_WOOD),
                 ))
                 .with_children(|row| {
+                    let item_col = parse_theme_color_or(&item.color, UiPalette::ACCENT_GOLD);
                     row.spawn(Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(d.space_1),
-                        max_width: Val::Px(460.0),
+                        column_gap: Val::Px(d.space_2),
+                        align_items: AlignItems::Center,
+                        max_width: Val::Px(480.0),
                         ..default()
                     })
-                    .with_children(|info| {
-                        spawn_label(
-                            info,
-                            format!(
-                                "{} ({}: {owned})",
-                                item_name(catalog, item.id, lang),
-                                pick(lang, "В наличии", "Owned")
-                            ),
-                            d.font_body,
-                            parse_theme_color_or(&item.color, UiPalette::ACCENT_GOLD),
-                        );
-                        spawn_label(
-                            info,
-                            special_shop_item_description(catalog, item.id, lang),
-                            d.font_xs,
-                            UiPalette::TEXT_MUTED,
-                        );
+                    .with_children(|left| {
+                        left.spawn((
+                            Node {
+                                width: Val::Px(34.0),
+                                height: Val::Px(34.0),
+                                flex_shrink: 0.0,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::PANEL_HEADER),
+                            BorderColor::all(item_col),
+                        ))
+                        .with_children(|icon_frame| {
+                            spawn_resource_pip_icon(icon_frame, 24.0, item.id, item_col);
+                        });
+                        left.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(d.space_1),
+                            flex_shrink: 1.0,
+                            ..default()
+                        })
+                        .with_children(|info| {
+                            spawn_label(
+                                info,
+                                format!(
+                                    "{} ({}: {owned})",
+                                    item_name(catalog, item.id, lang),
+                                    pick(lang, "В наличии", "Owned")
+                                ),
+                                d.font_body,
+                                item_col,
+                            );
+                            spawn_label(
+                                info,
+                                special_shop_item_description(catalog, item.id, lang),
+                                d.font_xs,
+                                UiPalette::TEXT_MUTED,
+                            );
+                        });
                     });
                     spawn_action_button(
                         row,

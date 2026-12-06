@@ -25,8 +25,10 @@ use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
     now_epoch_ms, rarity_card_bg, rarity_color, spawn_ability_token_chips, spawn_action_button,
-    spawn_badge, spawn_bee_portrait, spawn_key_stat_tile, spawn_label, spawn_label_shadowed,
-    spawn_progress_bar, BtnVariant, ButtonBaseBg, UiPalette,
+    spawn_badge, spawn_bee_portrait, spawn_gear_icon, spawn_honey_drop_icon,
+    spawn_icon_action_button, spawn_key_stat_tile, spawn_label, spawn_label_shadowed,
+    spawn_progress_bar, spawn_resource_pip_icon, spawn_ticket_icon, BtnVariant, ButtonBaseBg,
+    GearIconKind, UiPalette,
 };
 use super::{animated_panel_components, MemoryMatchSession, UiAction, UiScrollContainer};
 
@@ -394,16 +396,17 @@ pub fn spawn_blender_modal(
                     } else {
                         1.0
                     };
-                    let (out_name, total_out) = catalog
+                    let (out_item_id, out_name, total_out) = catalog
                         .blender_recipe_by_id
                         .get(&job.recipe_id)
                         .map(|r| {
                             (
+                                Some(r.output_item_id),
                                 item_name(catalog, r.output_item_id, lang).to_string(),
                                 r.output_count.saturating_mul(job.count),
                             )
                         })
-                        .unwrap_or_else(|| (format!("{:?}", job.recipe_id), job.count));
+                        .unwrap_or_else(|| (None, format!("{:?}", job.recipe_id), job.count));
                     let rem_real_sec =
                         ((job.duration_sec - job.progress_sec).max(0.0)) / speed_mult.max(1.0);
                     let speedup_cost = get_blender_speedup_ticket_cost(Some(job), speed_mult);
@@ -429,19 +432,35 @@ pub fn spawn_blender_modal(
                                 }
                             }
                         };
-                        spawn_label(
-                            row,
-                            format!(
-                                "{}: {out_name} x{total_out} ({status_str})",
-                                pick(lang, "Крафт", "Crafting")
-                            ),
-                            13.5,
-                            if ready {
-                                UiPalette::ACCENT_GREEN
-                            } else {
-                                UiPalette::ACCENT_GOLD
-                            },
-                        );
+                        row.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(8.0),
+                            ..default()
+                        })
+                        .with_children(|lbl_row| {
+                            if let Some(oid) = out_item_id {
+                                let out_col = catalog
+                                    .equipment
+                                    .unified_item_defs
+                                    .get(&oid)
+                                    .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                                    .unwrap_or(UiPalette::ACCENT_GOLD);
+                                spawn_resource_pip_icon(lbl_row, 22.0, oid, out_col);
+                            }
+                            spawn_label(
+                                lbl_row,
+                                format!(
+                                    "{}: {out_name} x{total_out} ({status_str})",
+                                    pick(lang, "Крафт", "Crafting")
+                                ),
+                                13.5,
+                                if ready {
+                                    UiPalette::ACCENT_GREEN
+                                } else {
+                                    UiPalette::ACCENT_GOLD
+                                },
+                            );
+                        });
                         if ready {
                             spawn_action_button(
                                 row,
@@ -529,18 +548,41 @@ pub fn spawn_blender_modal(
             .with_children(|mats| {
                 for &mat_id in KEY_MATS {
                     let count = get_item_count(catalog, save, mat_id);
-                    spawn_badge(
-                        mats,
-                        format!("{}: {}", item_name(catalog, mat_id, lang), count),
-                        UiPalette::CARD_SUBTLE,
-                        UiPalette::BORDER_WOOD,
-                        if count > 0 {
-                            UiPalette::TEXT
-                        } else {
-                            UiPalette::TEXT_MUTED
+                    let mat_col = catalog
+                        .equipment
+                        .unified_item_defs
+                        .get(&mat_id)
+                        .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                        .unwrap_or(UiPalette::ACCENT_GOLD);
+                    mats.spawn((
+                        Node {
+                            padding: UiRect::axes(Val::Px(THEME.ui_design.space_2), Val::Px(3.0)),
+                            column_gap: Val::Px(5.0),
+                            border: UiRect::all(Val::Px(1.5)),
+                            border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
+                            align_items: AlignItems::Center,
+                            ..default()
                         },
-                        THEME.ui_design.font_xs,
-                    );
+                        BackgroundColor(UiPalette::CARD_SUBTLE),
+                        BorderColor::all(if count > 0 {
+                            mat_col
+                        } else {
+                            UiPalette::BORDER_WOOD
+                        }),
+                    ))
+                    .with_children(|chip| {
+                        spawn_resource_pip_icon(chip, 14.0, mat_id, mat_col);
+                        spawn_label(
+                            chip,
+                            format!("{}: {}", item_name(catalog, mat_id, lang), count),
+                            THEME.ui_design.font_xs,
+                            if count > 0 {
+                                UiPalette::TEXT
+                            } else {
+                                UiPalette::TEXT_MUTED
+                            },
+                        );
+                    });
                 }
             });
 
@@ -604,16 +646,54 @@ pub fn spawn_blender_modal(
                             ..default()
                         })
                         .with_children(|top| {
-                            spawn_label(
-                                top,
-                                format!(
-                                    "{out_name} x{} ({}: {owned_out})",
-                                    recipe.output_count,
-                                    pick(lang, "Есть", "Owned")
-                                ),
-                                THEME.ui_design.font_body,
-                                UiPalette::TEXT,
-                            );
+                            let out_col = catalog
+                                .equipment
+                                .unified_item_defs
+                                .get(&recipe.output_item_id)
+                                .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                                .unwrap_or(UiPalette::ACCENT_GOLD);
+                            top.spawn(Node {
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(8.0),
+                                ..default()
+                            })
+                            .with_children(|title_row| {
+                                title_row
+                                    .spawn((
+                                        Node {
+                                            width: Val::Px(28.0),
+                                            height: Val::Px(28.0),
+                                            flex_shrink: 0.0,
+                                            align_items: AlignItems::Center,
+                                            justify_content: JustifyContent::Center,
+                                            border: UiRect::all(Val::Px(1.5)),
+                                            border_radius: BorderRadius::all(Val::Px(
+                                                THEME.ui_design.radius_sm,
+                                            )),
+                                            ..default()
+                                        },
+                                        BackgroundColor(UiPalette::PANEL_HEADER),
+                                        BorderColor::all(out_col),
+                                    ))
+                                    .with_children(|icon_frame| {
+                                        spawn_resource_pip_icon(
+                                            icon_frame,
+                                            20.0,
+                                            recipe.output_item_id,
+                                            out_col,
+                                        );
+                                    });
+                                spawn_label(
+                                    title_row,
+                                    format!(
+                                        "{out_name} x{} ({}: {owned_out})",
+                                        recipe.output_count,
+                                        pick(lang, "Есть", "Owned")
+                                    ),
+                                    THEME.ui_design.font_body,
+                                    UiPalette::TEXT,
+                                );
+                            });
                             spawn_label(
                                 top,
                                 format!(
@@ -714,16 +794,42 @@ pub fn spawn_amulet_drop_modal(
     );
 
     spawn_modal_shell(root, 640.0, 90.0, accent, animate, |modal| {
-        spawn_label_shadowed(
-            modal,
-            match lang {
-                AppLanguage::Ru => format!("ДРОП АМУЛЕТА — {boss_lbl} (Ур.{})", offer.boss_level),
-                AppLanguage::En => format!("AMULET DROP — {boss_lbl} (Lv.{})", offer.boss_level),
-            },
-            THEME.ui_design.font_title,
-            accent,
-        );
-        spawn_label(modal, kind_name, THEME.ui_design.font_body, UiPalette::TEXT_MUTED);
+        modal
+            .spawn(Node {
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                ..default()
+            })
+            .with_children(|hdr| {
+                spawn_gear_icon(
+                    hdr,
+                    30.0,
+                    GearIconKind::Amulet,
+                    accent,
+                    UiPalette::ACCENT_GOLD,
+                );
+                hdr.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(2.0),
+                    ..default()
+                })
+                .with_children(|title| {
+                    spawn_label_shadowed(
+                        title,
+                        match lang {
+                            AppLanguage::Ru => {
+                                format!("ДРОП АМУЛЕТА — {boss_lbl} (Ур.{})", offer.boss_level)
+                            }
+                            AppLanguage::En => {
+                                format!("AMULET DROP — {boss_lbl} (Lv.{})", offer.boss_level)
+                            }
+                        },
+                        THEME.ui_design.font_title,
+                        accent,
+                    );
+                    spawn_label(title, kind_name, THEME.ui_design.font_body, UiPalette::TEXT_MUTED);
+                });
+            });
 
         // Две карточки сравнения: New vs Previous
         modal
@@ -751,19 +857,33 @@ pub fn spawn_amulet_drop_modal(
                     BorderColor::all(UiPalette::BORDER_GREEN),
                 ))
                 .with_children(|card| {
-                    spawn_label(
-                        card,
-                        match lang {
-                            AppLanguage::Ru => {
-                                format!("НОВЫЙ: {cand_tier_lbl} (Ранг {})", offer.candidate.tier)
-                            }
-                            AppLanguage::En => {
-                                format!("NEW: {cand_tier_lbl} (Tier {})", offer.candidate.tier)
-                            }
-                        },
-                        14.0,
-                        UiPalette::ACCENT_GREEN,
-                    );
+                    card.spawn(Node {
+                        align_items: AlignItems::Center,
+                        column_gap: Val::Px(7.0),
+                        ..default()
+                    })
+                    .with_children(|top| {
+                        spawn_gear_icon(
+                            top,
+                            18.0,
+                            GearIconKind::Amulet,
+                            accent,
+                            UiPalette::ACCENT_GREEN,
+                        );
+                        spawn_label(
+                            top,
+                            match lang {
+                                AppLanguage::Ru => {
+                                    format!("НОВЫЙ: {cand_tier_lbl} (Ранг {})", offer.candidate.tier)
+                                }
+                                AppLanguage::En => {
+                                    format!("NEW: {cand_tier_lbl} (Tier {})", offer.candidate.tier)
+                                }
+                            },
+                            14.0,
+                            UiPalette::ACCENT_GREEN,
+                        );
+                    });
                     spawn_label(
                         card,
                         format_amulet_bonuses_summary_localized(&offer.candidate.bonuses, lang),
@@ -791,19 +911,33 @@ pub fn spawn_amulet_drop_modal(
                     if let Some(ref prev) = offer.previous {
                         let prev_tier_lbl =
                             amulet_tier_name(offer.kind, prev.tier, &prev.tier_name, lang);
-                        spawn_label(
-                            card,
-                            match lang {
-                                AppLanguage::Ru => {
-                                    format!("НАДЕТО: {prev_tier_lbl} (Ранг {})", prev.tier)
-                                }
-                                AppLanguage::En => {
-                                    format!("EQUIPPED: {prev_tier_lbl} (Tier {})", prev.tier)
-                                }
-                            },
-                            14.0,
-                            UiPalette::ACCENT_GOLD,
-                        );
+                        card.spawn(Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(7.0),
+                            ..default()
+                        })
+                        .with_children(|top| {
+                            spawn_gear_icon(
+                                top,
+                                18.0,
+                                GearIconKind::Amulet,
+                                accent,
+                                UiPalette::ACCENT_GOLD,
+                            );
+                            spawn_label(
+                                top,
+                                match lang {
+                                    AppLanguage::Ru => {
+                                        format!("НАДЕТО: {prev_tier_lbl} (Ранг {})", prev.tier)
+                                    }
+                                    AppLanguage::En => {
+                                        format!("EQUIPPED: {prev_tier_lbl} (Tier {})", prev.tier)
+                                    }
+                                },
+                                14.0,
+                                UiPalette::ACCENT_GOLD,
+                            );
+                        });
                         spawn_label(
                             card,
                             format_amulet_bonuses_summary_localized(&prev.bonuses, lang),
@@ -1086,32 +1220,67 @@ pub fn spawn_robo_terminal_modal(
                                 BorderColor::all(UiPalette::BORDER_WOOD),
                             ))
                             .with_children(|row| {
+                                let drv_iid = ItemId::from(offer.item_id);
+                                let drv_col = catalog
+                                    .equipment
+                                    .unified_item_defs
+                                    .get(&drv_iid)
+                                    .map(|def| {
+                                        parse_theme_color_or(&def.color, UiPalette::ACCENT_BLUE)
+                                    })
+                                    .unwrap_or(UiPalette::ACCENT_BLUE);
                                 row.spawn(Node {
-                                    flex_direction: FlexDirection::Column,
-                                    row_gap: Val::Px(2.0),
-                                    max_width: Val::Px(460.0),
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(10.0),
+                                    max_width: Val::Px(480.0),
                                     ..default()
                                 })
-                                .with_children(|info| {
-                                    spawn_label(
-                                        info,
-                                        format!(
-                                            "{} (Owned: {owned})",
-                                            item_name(catalog, ItemId::from(offer.item_id), lang)
-                                        ),
-                                        THEME.ui_design.font_sm,
-                                        UiPalette::ACCENT_BLUE,
-                                    );
-                                    spawn_label(
-                                        info,
-                                        format!(
-                                            "Req Best Round {} | {}",
-                                            offer.min_best_round,
-                                            offer.description.as_str()
-                                        ),
-                                        THEME.ui_design.font_xs,
-                                        UiPalette::TEXT_MUTED,
-                                    );
+                                .with_children(|left| {
+                                    left.spawn((
+                                        Node {
+                                            width: Val::Px(32.0),
+                                            height: Val::Px(32.0),
+                                            flex_shrink: 0.0,
+                                            align_items: AlignItems::Center,
+                                            justify_content: JustifyContent::Center,
+                                            border: UiRect::all(Val::Px(1.5)),
+                                            border_radius: BorderRadius::all(Val::Px(
+                                                THEME.ui_design.radius_sm,
+                                            )),
+                                            ..default()
+                                        },
+                                        BackgroundColor(UiPalette::PANEL_HEADER),
+                                        BorderColor::all(drv_col),
+                                    ))
+                                    .with_children(|icon_frame| {
+                                        spawn_resource_pip_icon(icon_frame, 22.0, drv_iid, drv_col);
+                                    });
+                                    left.spawn(Node {
+                                        flex_direction: FlexDirection::Column,
+                                        row_gap: Val::Px(2.0),
+                                        ..default()
+                                    })
+                                    .with_children(|info| {
+                                        spawn_label(
+                                            info,
+                                            format!(
+                                                "{} (Owned: {owned})",
+                                                item_name(catalog, drv_iid, lang)
+                                            ),
+                                            THEME.ui_design.font_sm,
+                                            UiPalette::ACCENT_BLUE,
+                                        );
+                                        spawn_label(
+                                            info,
+                                            format!(
+                                                "Req Best Round {} | {}",
+                                                offer.min_best_round,
+                                                offer.description.as_str()
+                                            ),
+                                            THEME.ui_design.font_xs,
+                                            UiPalette::TEXT_MUTED,
+                                        );
+                                    });
                                 });
                                 spawn_action_button(
                                     row,
@@ -1181,7 +1350,13 @@ pub fn spawn_robo_terminal_modal(
                                 ] {
                                     let owned =
                                         get_item_count(catalog, save, ItemId::from(drive_id));
-                                    spawn_action_button(
+                                    let drive_col = match drive_id {
+                                        DriveItemId::RedDrive => UiPalette::POLLEN_RED,
+                                        DriveItemId::BlueDrive => UiPalette::POLLEN_BLUE,
+                                        DriveItemId::WhiteDrive => UiPalette::POLLEN_WHITE,
+                                        DriveItemId::GlitchedDrive => THEME.characters.crystal_cyan,
+                                    };
+                                    spawn_icon_action_button(
                                         d_row,
                                         UiAction::EnhanceDigitalBee(drive_id),
                                         format!(
@@ -1196,6 +1371,14 @@ pub fn spawn_robo_terminal_modal(
                                         11.0,
                                         8.0,
                                         5.0,
+                                        |btn, _fg| {
+                                            spawn_resource_pip_icon(
+                                                btn,
+                                                14.0,
+                                                ItemId::from(drive_id),
+                                                drive_col,
+                                            );
+                                        },
                                     );
                                 }
                             });
@@ -1344,8 +1527,10 @@ pub fn spawn_memory_match_modal(
                         UiTransform::default(),
                         UiAction::FlipMemoryCard(idx),
                         Node {
-                            min_height: Val::Px(68.0),
+                            min_height: Val::Px(74.0),
                             padding: UiRect::all(Val::Px(THEME.ui_design.space_2)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(4.0),
                             align_items: AlignItems::Center,
                             justify_content: JustifyContent::Center,
                             border: UiRect::new(
@@ -1361,16 +1546,55 @@ pub fn spawn_memory_match_modal(
                         BorderColor::all(border),
                     ))
                     .with_children(|cell| {
-                        spawn_label(
-                            cell,
-                            card_label,
-                            if revealed {
-                                THEME.ui_design.font_sm
-                            } else {
-                                THEME.ui_design.font_subtitle
-                            },
-                            fg,
-                        );
+                        if revealed {
+                            match card.reward.item_id {
+                                MemoryMatchRewardItemId::Currency(MemoryMatchCurrency::Honey) => {
+                                    spawn_honey_drop_icon(cell, 20.0);
+                                }
+                                MemoryMatchRewardItemId::Currency(MemoryMatchCurrency::Tickets) => {
+                                    spawn_ticket_icon(cell, 20.0);
+                                }
+                                MemoryMatchRewardItemId::Currency(MemoryMatchCurrency::Treats) => {
+                                    spawn_resource_pip_icon(
+                                        cell,
+                                        18.0,
+                                        ItemId::Treat,
+                                        UiPalette::ACCENT_GOLD,
+                                    );
+                                }
+                                MemoryMatchRewardItemId::Item(item_id) => {
+                                    spawn_resource_pip_icon(cell, 18.0, item_id, card_accent);
+                                }
+                            }
+                            spawn_label(cell, card_label, THEME.ui_design.font_xs, fg);
+                        } else {
+                            // Золотой восковой узор рубашки карточки Memory Match
+                            cell.spawn((
+                                Node {
+                                    width: Val::Px(20.0),
+                                    height: Val::Px(20.0),
+                                    border: UiRect::all(Val::Px(1.5)),
+                                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    ..default()
+                                },
+                                BackgroundColor(UiPalette::CARD_GOLD),
+                                BorderColor::all(accent),
+                            ))
+                            .with_children(|seal| {
+                                seal.spawn((
+                                    Node {
+                                        width: Val::Px(8.0),
+                                        height: Val::Px(8.0),
+                                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(accent),
+                                ));
+                            });
+                            spawn_label(cell, card_label, THEME.ui_design.font_sm, fg);
+                        }
                     });
                 }
             });

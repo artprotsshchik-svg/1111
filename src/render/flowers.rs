@@ -300,10 +300,23 @@ fn append_bud_3d(
     style: FlowerStyle,
     pal: FlowerPalette,
 ) {
-    // Зелёная чашечка у основания бутона
+    // Зелёная звёздочка чашелистика у основания бутона
+    for i in 0..4usize {
+        let ang = (i as f32) * std::f32::consts::FRAC_PI_2 + 0.35;
+        mb.push_petal_blade(
+            center + Vec3::new(0.0, -r * 0.24, 0.0),
+            ang,
+            r * 0.68,
+            r * 0.26,
+            r * 0.14,
+            r * 0.08,
+            FLOWER_FOLIAGE_GREEN,
+            FLOWER_FOLIAGE_LIGHT,
+        );
+    }
     mb.push_oriented_ellipsoid(
-        center + Vec3::new(0.0, -r * 0.25, 0.0),
-        Vec3::new(r * 0.62, r * 0.32, r * 0.62),
+        center + Vec3::new(0.0, -r * 0.22, 0.0),
+        Vec3::new(r * 0.56, r * 0.28, r * 0.56),
         0.0,
         0.0,
         0.0,
@@ -311,34 +324,34 @@ fn append_bud_3d(
         8,
         FLOWER_FOLIAGE_GREEN,
     );
-    // Закрытый набухающий бутон
+    // Закрытый набухающий бутон с плавным переходом оттенка
     let outer_c = if style == FlowerStyle::Mushroom {
         pal.petal
     } else {
         pal.shade
     };
     mb.push_oriented_ellipsoid(
-        center + Vec3::new(0.0, r * 0.15, 0.0),
-        Vec3::new(r * 0.56, r * 0.72, r * 0.56),
+        center + Vec3::new(0.0, r * 0.16, 0.0),
+        Vec3::new(r * 0.54, r * 0.72, r * 0.54),
         0.0,
         0.0,
         0.0,
         4,
-        10,
+        12,
         outer_c,
     );
-    mb.push_oriented_ellipsoid(
-        center + Vec3::new(-r * 0.08, r * 0.26, r * 0.12),
-        Vec3::new(r * 0.36, r * 0.5, r * 0.36),
-        -0.12,
-        0.1,
+    mb.push_dome(
+        center + Vec3::new(0.0, r * 0.18, 0.0),
+        Vec3::new(r * 0.44, r * 0.62, r * 0.44),
+        0.0,
+        0.0,
         0.0,
         3,
-        8,
+        10,
         pal.petal,
     );
     mb.push_oriented_ellipsoid(
-        center + Vec3::new(-r * 0.14, r * 0.42, r * 0.18),
+        center + Vec3::new(-r * 0.12, r * 0.48, r * 0.16),
         Vec3::new(r * 0.16, r * 0.22, r * 0.16),
         0.0,
         0.0,
@@ -361,33 +374,30 @@ fn append_blossom_3d(
 ) {
     let core_c = core_color_for(style, pal, special_type, is_wilted);
 
-    // Базовые два зелёных листика под соцветием (кроме гриба и кактуса)
+    // Скульптурные листики-основание под соцветием (кроме гриба и кактуса)
     if !matches!(style, FlowerStyle::Mushroom | FlowerStyle::Cactus) {
-        let leaf_c = if is_wilted {
+        let leaf_base = if is_wilted {
             FLOWER_WILTED_GREEN
         } else {
             FLOWER_FOLIAGE_GREEN
         };
-        mb.push_oriented_ellipsoid(
-            center + Vec3::new(-r * 0.62, -r * 0.28, r * 0.18),
-            Vec3::new(r * 0.48, r * 0.1, r * 0.24),
-            -0.45,
-            0.18,
-            0.0,
-            3,
-            8,
-            leaf_c,
-        );
-        mb.push_oriented_ellipsoid(
-            center + Vec3::new(r * 0.62, -r * 0.28, r * 0.18),
-            Vec3::new(r * 0.48, r * 0.1, r * 0.24),
-            0.45,
-            0.18,
-            0.0,
-            3,
-            8,
-            leaf_c,
-        );
+        let leaf_tip = if is_wilted {
+            FLOWER_WILTED_GREEN
+        } else {
+            FLOWER_FOLIAGE_LIGHT
+        };
+        for ang in [-2.65_f32, -0.48_f32] {
+            mb.push_petal_blade(
+                center + Vec3::new(0.0, -r * 0.26, r * 0.08),
+                ang,
+                r * 0.96,
+                r * 0.36,
+                r * 0.12,
+                -r * 0.06,
+                leaf_base,
+                leaf_tip,
+            );
+        }
     }
 
     match style {
@@ -399,17 +409,25 @@ fn append_blossom_3d(
             };
             mb.push_tapered_cylinder(
                 Vec2::new(center.x, center.z),
-                center.y - r * 0.52,
+                center.y - r * 0.54,
                 center.y + r * 0.08,
-                r * 0.30,
-                r * 0.24,
+                r * 0.34,
+                r * 0.23,
                 12,
                 stalk_c,
                 false,
             );
+            mb.push_ring_band(
+                center + Vec3::new(0.0, -r * 0.16, 0.0),
+                r * 0.23,
+                r * 0.36,
+                r * 0.08,
+                10,
+                ColorMeshBuilder::shade_color(stalk_c, 0.92),
+            );
             // Пластинки под шляпкой
             mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.04, 0.0),
+                center + Vec3::new(0.0, r * 0.03, 0.0),
                 Vec3::new(r * 0.92, r * 0.16, r * 0.92),
                 0.0,
                 0.0,
@@ -418,10 +436,10 @@ fn append_blossom_3d(
                 14,
                 pal.shade,
             );
-            // Купол шляпки
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.24, 0.0),
-                Vec3::new(r * 0.98, r * 0.56, r * 0.98),
+            // Пышный купол шляпки с плотным основанием
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.04, 0.0),
+                Vec3::new(r * 1.0, r * 0.72, r * 1.0),
                 0.0,
                 0.0,
                 0.0,
@@ -439,9 +457,11 @@ fn append_blossom_3d(
                 THEME.flowers.special_cores.mushroom_dot_default
             };
             for (dx, dy, dz, dr) in [
-                (-0.42_f32, 0.46_f32, 0.30_f32, 0.21_f32),
-                (0.38, 0.44, 0.24, 0.19),
-                (0.04, 0.66, -0.22, 0.17),
+                (-0.46_f32, 0.38_f32, 0.34_f32, 0.20_f32),
+                (0.42, 0.36, 0.28, 0.18),
+                (0.02, 0.64, -0.24, 0.17),
+                (-0.34, 0.44, -0.38, 0.15),
+                (0.28, 0.54, -0.30, 0.14),
             ] {
                 mb.push_oriented_ellipsoid(
                     center + Vec3::new(dx * r, dy * r, dz * r),
@@ -474,23 +494,21 @@ fn append_blossom_3d(
             let petals = 14usize;
             for p in 0..petals {
                 let ang = (p as f32) * std::f32::consts::TAU / (petals as f32);
-                let px = ang.cos() * r * 0.64;
-                let pz = ang.sin() * r * 0.64;
-                let col = if p % 2 == 0 { outer_color } else { outer_shade };
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.06, pz),
-                    Vec3::new(r * 0.34, r * 0.09, r * 0.17),
-                    -ang,
-                    0.0,
-                    0.12,
-                    3,
-                    8,
-                    col,
+                let base_col = if p % 2 == 0 { outer_shade } else { ColorMeshBuilder::shade_color(outer_shade, 0.90) };
+                mb.push_petal_blade(
+                    center + Vec3::new(ang.cos() * r * 0.26, r * 0.05, ang.sin() * r * 0.26),
+                    ang,
+                    r * 0.82,
+                    r * 0.30,
+                    r * 0.12,
+                    -r * 0.04,
+                    base_col,
+                    outer_color,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.14, 0.0),
-                Vec3::new(r * 0.48, r * 0.22, r * 0.48),
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.06, 0.0),
+                Vec3::new(r * 0.48, r * 0.28, r * 0.48),
                 0.0,
                 0.0,
                 0.0,
@@ -503,37 +521,50 @@ fn append_blossom_3d(
             } else {
                 SUNFLOWER_SEED_DOT
             };
-            for (sx, sz) in [(-0.16_f32, -0.10_f32), (0.16, -0.06), (0.0, 0.12)] {
+            for i in 0..6usize {
+                let a = (i as f32) * std::f32::consts::TAU / 6.0;
                 mb.push_oriented_ellipsoid(
-                    center + Vec3::new(sx * r, r * 0.34, sz * r),
-                    Vec3::splat(r * 0.08),
+                    center + Vec3::new(a.cos() * r * 0.24, r * 0.26, a.sin() * r * 0.24),
+                    Vec3::splat(r * 0.075),
                     0.0,
                     0.0,
                     0.0,
                     2,
-                    8,
+                    6,
                     seed_c,
                 );
             }
+            mb.push_oriented_ellipsoid(
+                center + Vec3::new(0.0, r * 0.32, 0.0),
+                Vec3::splat(r * 0.09),
+                0.0,
+                0.0,
+                0.0,
+                2,
+                6,
+                pal.core_shine,
+            );
         }
         FlowerStyle::Clover => {
             for p in 0..4usize {
                 let ang = (p as f32) * std::f32::consts::FRAC_PI_2 - std::f32::consts::FRAC_PI_4;
-                let px = ang.cos() * r * 0.45;
-                let pz = ang.sin() * r * 0.45;
+                for lobe in [-0.20_f32, 0.20] {
+                    mb.push_petal_blade(
+                        center + Vec3::new(0.0, r * 0.04, 0.0),
+                        ang + lobe,
+                        r * 0.84,
+                        r * 0.42,
+                        r * 0.14,
+                        -r * 0.04,
+                        pal.shade,
+                        pal.petal,
+                    );
+                }
+                let px = ang.cos() * r * 0.38;
+                let pz = ang.sin() * r * 0.38;
                 mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.06, pz),
-                    Vec3::new(r * 0.39, r * 0.13, r * 0.39),
-                    0.0,
-                    0.0,
-                    0.0,
-                    3,
-                    8,
-                    pal.petal,
-                );
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px - r * 0.08, r * 0.16, pz - r * 0.08),
-                    Vec3::new(r * 0.16, r * 0.07, r * 0.16),
+                    center + Vec3::new(px, r * 0.18, pz),
+                    Vec3::new(r * 0.14, r * 0.06, r * 0.14),
                     0.0,
                     0.0,
                     0.0,
@@ -542,14 +573,14 @@ fn append_blossom_3d(
                     pal.highlight,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.18, 0.0),
-                Vec3::new(r * 0.25, r * 0.16, r * 0.25),
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.14, 0.0),
+                Vec3::new(r * 0.25, r * 0.18, r * 0.25),
                 0.0,
                 0.0,
                 0.0,
                 3,
-                8,
+                10,
                 core_c,
             );
         }
@@ -565,7 +596,7 @@ fn append_blossom_3d(
                 0.34
             };
             mb.push_star_prism(
-                center + Vec3::new(0.0, r * 0.08, 0.0),
+                center + Vec3::new(0.0, r * 0.07, 0.0),
                 pts,
                 r,
                 r * inner_r,
@@ -574,9 +605,22 @@ fn append_blossom_3d(
                 pal.petal,
                 pal.shade,
             );
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.19, 0.0),
-                Vec3::new(r * 0.28, r * 0.16, r * 0.28),
+            for p in 0..(pts / 2) {
+                let ang = (p as f32) * std::f32::consts::TAU / ((pts / 2) as f32);
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.14, 0.0),
+                    ang,
+                    r * 0.72,
+                    r * 0.22,
+                    r * 0.18,
+                    r * 0.04,
+                    pal.petal,
+                    pal.highlight,
+                );
+            }
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.16, 0.0),
+                Vec3::new(r * 0.28, r * 0.18, r * 0.28),
                 0.0,
                 0.0,
                 0.0,
@@ -584,21 +628,32 @@ fn append_blossom_3d(
                 8,
                 core_c,
             );
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(-r * 0.08, r * 0.29, -r * 0.06),
-                Vec3::splat(r * 0.1),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                5,
-                pal.core_shine,
-            );
+            if style == FlowerStyle::MountainTop && !is_wilted {
+                mb.push_faceted_gem(
+                    center + Vec3::new(0.0, r * 0.42, 0.0),
+                    r * 0.16,
+                    r * 0.34,
+                    6,
+                    pal.core_shine,
+                    core_c,
+                );
+            } else {
+                mb.push_oriented_ellipsoid(
+                    center + Vec3::new(-r * 0.08, r * 0.32, -r * 0.06),
+                    Vec3::splat(r * 0.1),
+                    0.0,
+                    0.0,
+                    0.0,
+                    2,
+                    5,
+                    pal.core_shine,
+                );
+            }
         }
         FlowerStyle::Rose => {
             mb.push_oriented_ellipsoid(
                 center + Vec3::new(0.0, r * 0.02, 0.0),
-                Vec3::new(r * 0.90, r * 0.14, r * 0.86),
+                Vec3::new(r * 0.88, r * 0.14, r * 0.84),
                 0.0,
                 0.0,
                 0.0,
@@ -608,57 +663,58 @@ fn append_blossom_3d(
             );
             for p in 0..5usize {
                 let ang = (p as f32) * std::f32::consts::TAU / 5.0;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(ang.cos() * r * 0.28, r * 0.16, ang.sin() * r * 0.26),
-                    Vec3::new(r * 0.58, r * 0.18, r * 0.46),
-                    -ang,
-                    0.0,
-                    0.18,
-                    3,
-                    8,
+                mb.push_petal_blade(
+                    center + Vec3::new(ang.cos() * r * 0.14, r * 0.08, ang.sin() * r * 0.14),
+                    ang,
+                    r * 0.86,
+                    r * 0.56,
+                    r * 0.22,
+                    r * 0.06,
+                    pal.shade,
                     pal.petal,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.28, 0.0),
-                Vec3::new(r * 0.46, r * 0.2, r * 0.44),
+            for p in 0..5usize {
+                let ang = (p as f32) * std::f32::consts::TAU / 5.0 + 0.42;
+                mb.push_petal_blade(
+                    center + Vec3::new(ang.cos() * r * 0.08, r * 0.20, ang.sin() * r * 0.08),
+                    ang,
+                    r * 0.56,
+                    r * 0.38,
+                    r * 0.24,
+                    r * 0.16,
+                    pal.petal,
+                    pal.highlight,
+                );
+            }
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.26, 0.0),
+                Vec3::new(r * 0.26, r * 0.24, r * 0.26),
                 0.0,
                 0.0,
                 0.0,
                 3,
                 8,
-                pal.highlight,
-            );
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.42, 0.0),
-                Vec3::new(r * 0.22, r * 0.14, r * 0.22),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                6,
                 core_c,
             );
         }
         FlowerStyle::Strawberry => {
             for p in 0..5usize {
                 let ang = (p as f32) * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2;
-                let px = ang.cos() * r * 0.45;
-                let pz = ang.sin() * r * 0.45;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.08, pz),
-                    Vec3::new(r * 0.37, r * 0.13, r * 0.37),
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.06, 0.0),
+                    ang,
+                    r * 0.82,
+                    r * 0.46,
+                    r * 0.14,
                     0.0,
-                    0.0,
-                    0.0,
-                    3,
-                    8,
                     pal.petal,
+                    pal.highlight,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.18, 0.0),
-                Vec3::new(r * 0.28, r * 0.18, r * 0.28),
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.12, 0.0),
+                Vec3::new(r * 0.28, r * 0.20, r * 0.28),
                 0.0,
                 0.0,
                 0.0,
@@ -668,18 +724,18 @@ fn append_blossom_3d(
             );
             if !is_wilted {
                 mb.push_oriented_ellipsoid(
-                    center + Vec3::new(r * 0.50, r * 0.10, r * 0.34),
+                    center + Vec3::new(r * 0.52, r * 0.12, r * 0.36),
                     Vec3::new(r * 0.22, r * 0.26, r * 0.22),
                     0.0,
                     0.0,
                     0.0,
                     3,
-                    7,
+                    8,
                     STRAWBERRY_BERRY_RED,
                 );
                 mb.push_oriented_ellipsoid(
-                    center + Vec3::new(r * 0.50, r * 0.33, r * 0.34),
-                    Vec3::new(r * 0.16, r * 0.07, r * 0.16),
+                    center + Vec3::new(r * 0.52, r * 0.35, r * 0.36),
+                    Vec3::new(r * 0.17, r * 0.07, r * 0.17),
                     0.0,
                     0.0,
                     0.0,
@@ -687,30 +743,30 @@ fn append_blossom_3d(
                     6,
                     FLOWER_FOLIAGE_MID,
                 );
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(r * 0.42, r * 0.16, r * 0.52),
-                    Vec3::splat(r * 0.05),
-                    0.0,
-                    0.0,
-                    0.0,
-                    2,
-                    5,
-                    SUNFLOWER_PETAL_YELLOW,
-                );
+                for (sx, sy, sz) in [(-0.10_f32, 0.06_f32, 0.18_f32), (0.09, -0.02, 0.17), (0.0, 0.16, 0.19)] {
+                    mb.push_oriented_ellipsoid(
+                        center + Vec3::new(r * (0.52 + sx), r * (0.12 + sy), r * (0.36 + sz)),
+                        Vec3::splat(r * 0.045),
+                        0.0,
+                        0.0,
+                        0.0,
+                        2,
+                        5,
+                        SUNFLOWER_PETAL_YELLOW,
+                    );
+                }
             }
         }
         FlowerStyle::Bamboo => {
-            for ang in [-2.2_f32, -0.9, 0.35] {
-                let px = ang.cos() * r * 0.46;
-                let pz = ang.sin() * r * 0.44;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.08, pz),
-                    Vec3::new(r * 0.48, r * 0.11, r * 0.24),
-                    -ang,
-                    0.0,
-                    0.14,
-                    3,
-                    8,
+            for ang in [-2.2_f32, -0.9, 0.35, 1.55] {
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.06, 0.0),
+                    ang,
+                    r * 0.90,
+                    r * 0.30,
+                    r * 0.16,
+                    -r * 0.05,
+                    pal.shade,
                     pal.petal,
                 );
             }
@@ -718,8 +774,8 @@ fn append_blossom_3d(
             mb.push_tapered_cylinder(
                 Vec2::new(center.x, center.z),
                 center.y + r * 0.05,
-                center.y + r * 0.42,
-                r * 0.18,
+                center.y + r * 0.50,
+                r * 0.19,
                 r * 0.15,
                 8,
                 shoot_c,
@@ -728,132 +784,156 @@ fn append_blossom_3d(
             mb.push_ring_band(
                 center + Vec3::new(0.0, r * 0.24, 0.0),
                 r * 0.15,
-                r * 0.21,
+                r * 0.22,
                 r * 0.06,
+                8,
+                core_c,
+            );
+            mb.push_ring_band(
+                center + Vec3::new(0.0, r * 0.42, 0.0),
+                r * 0.14,
+                r * 0.20,
+                r * 0.05,
                 8,
                 core_c,
             );
         }
         FlowerStyle::PineTree => {
             for ang in [-2.2_f32, -0.9, 0.35, 1.65] {
-                let px = ang.cos() * r * 0.44;
-                let pz = ang.sin() * r * 0.42;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.08, pz),
-                    Vec3::new(r * 0.42, r * 0.12, r * 0.24),
-                    -ang,
-                    0.0,
-                    0.14,
-                    3,
-                    8,
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.06, 0.0),
+                    ang,
+                    r * 0.82,
+                    r * 0.34,
+                    r * 0.12,
+                    -r * 0.04,
+                    pal.shade,
                     pal.petal,
                 );
             }
             mb.push_tapered_cylinder(
                 Vec2::new(center.x, center.z),
                 center.y + r * 0.06,
-                center.y + r * 0.38,
-                r * 0.30,
-                r * 0.08,
+                center.y + r * 0.36,
+                r * 0.34,
+                r * 0.10,
                 8,
                 core_c,
                 true,
             );
             mb.push_tapered_cylinder(
                 Vec2::new(center.x, center.z),
-                center.y + r * 0.28,
+                center.y + r * 0.26,
                 center.y + r * 0.56,
-                r * 0.20,
-                r * 0.04,
+                r * 0.24,
+                r * 0.05,
                 8,
                 pal.highlight,
                 true,
+            );
+            mb.push_faceted_gem(
+                center + Vec3::new(0.0, r * 0.62, 0.0),
+                r * 0.10,
+                r * 0.20,
+                5,
+                pal.core_shine,
+                pal.highlight,
             );
         }
         FlowerStyle::Pumpkin => {
             for p in 0..6usize {
                 let ang = (p as f32) * std::f32::consts::TAU / 6.0;
-                let px = ang.cos() * r * 0.48;
-                let pz = ang.sin() * r * 0.46;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.07, pz),
-                    Vec3::new(r * 0.40, r * 0.13, r * 0.28),
-                    -ang,
-                    0.0,
-                    0.1,
-                    3,
-                    8,
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.05, 0.0),
+                    ang,
+                    r * 0.84,
+                    r * 0.40,
+                    r * 0.10,
+                    -r * 0.04,
+                    pal.shade,
                     pal.petal,
                 );
             }
-            for lx in [-r * 0.14, r * 0.14] {
+            for rib in 0..6usize {
+                let ang = (rib as f32) * std::f32::consts::TAU / 6.0;
+                let lobe_col = if rib % 2 == 0 { core_c } else { pal.shade };
                 mb.push_oriented_ellipsoid(
-                    center + Vec3::new(lx, r * 0.22, 0.0),
-                    Vec3::new(r * 0.28, r * 0.26, r * 0.32),
-                    0.0,
+                    center + Vec3::new(ang.cos() * r * 0.14, r * 0.24, ang.sin() * r * 0.14),
+                    Vec3::new(r * 0.26, r * 0.26, r * 0.28),
+                    -ang,
                     0.0,
                     0.0,
                     3,
                     8,
-                    pal.shade,
+                    lobe_col,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.24, 0.0),
-                Vec3::new(r * 0.30, r * 0.28, r * 0.36),
-                0.0,
-                0.0,
-                0.0,
-                3,
-                8,
-                core_c,
-            );
+            let tendril_c = if is_wilted { FLOWER_WILTED_GREEN } else { FLOWER_FOLIAGE_GREEN };
             mb.push_capsule_segment(
-                center + Vec3::new(0.0, r * 0.46, 0.0),
+                center + Vec3::new(0.0, r * 0.44, 0.0),
                 center + Vec3::new(r * 0.08, r * 0.64, -r * 0.05),
                 r * 0.08,
-                r * 0.05,
+                r * 0.045,
                 6,
-                if is_wilted { FLOWER_WILTED_GREEN } else { FLOWER_FOLIAGE_GREEN },
+                tendril_c,
+            );
+            mb.push_torus_arc(
+                center + Vec3::new(r * 0.16, r * 0.56, -r * 0.08),
+                r * 0.12,
+                r * 0.032,
+                0.0,
+                std::f32::consts::PI * 1.35,
+                8,
+                5,
+                0.4,
+                0.3,
+                0.0,
+                FLOWER_FOLIAGE_LIGHT,
             );
         }
         FlowerStyle::Pineapple => {
             for p in 0..6usize {
                 let ang = (p as f32) * std::f32::consts::TAU / 6.0;
-                let px = ang.cos() * r * 0.48;
-                let pz = ang.sin() * r * 0.46;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.07, pz),
-                    Vec3::new(r * 0.40, r * 0.13, r * 0.28),
-                    -ang,
-                    0.0,
-                    0.1,
-                    3,
-                    8,
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.05, 0.0),
+                    ang,
+                    r * 0.84,
+                    r * 0.36,
+                    r * 0.10,
+                    -r * 0.04,
+                    pal.shade,
                     pal.petal,
                 );
             }
             mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.22, 0.0),
-                Vec3::new(r * 0.36, r * 0.28, r * 0.34),
+                center + Vec3::new(0.0, r * 0.24, 0.0),
+                Vec3::new(r * 0.36, r * 0.30, r * 0.35),
                 0.0,
                 0.0,
                 0.0,
-                3,
-                8,
+                4,
+                10,
                 core_c,
             );
+            mb.push_ring_band(
+                center + Vec3::new(0.0, r * 0.22, 0.0),
+                r * 0.30,
+                r * 0.38,
+                r * 0.06,
+                8,
+                THEME.flowers.special_cores.pineapple,
+            );
             let crown_c = if is_wilted { FLOWER_WILTED_GREEN } else { FLOWER_FOLIAGE_LIGHT };
-            for i in 0..4usize {
-                let ang = (i as f32) * std::f32::consts::FRAC_PI_2 + 0.35;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(ang.cos() * r * 0.14, r * 0.54, ang.sin() * r * 0.14),
-                    Vec3::new(r * 0.24, r * 0.09, r * 0.11),
-                    -ang,
-                    0.0,
-                    0.55,
-                    2,
-                    6,
+            for i in 0..5usize {
+                let ang = (i as f32) * std::f32::consts::TAU / 5.0 + 0.25;
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.48, 0.0),
+                    ang,
+                    r * 0.44,
+                    r * 0.16,
+                    r * 0.28,
+                    r * 0.22,
+                    FLOWER_FOLIAGE_GREEN,
                     crown_c,
                 );
             }
@@ -864,18 +944,18 @@ fn append_blossom_3d(
             } else {
                 CACTUS_PAD_GREEN
             };
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, -r * 0.05, 0.0),
-                Vec3::new(r * 0.82, r * 0.32, r * 0.72),
+            mb.push_dome(
+                center + Vec3::new(0.0, -r * 0.16, 0.0),
+                Vec3::new(r * 0.80, r * 0.46, r * 0.72),
                 0.0,
                 0.0,
                 0.0,
-                3,
-                10,
+                4,
+                12,
                 pad_c,
             );
             mb.push_star_prism(
-                center + Vec3::new(0.0, r * 0.25, 0.0),
+                center + Vec3::new(0.0, r * 0.26, 0.0),
                 10,
                 r * 0.86,
                 r * 0.45,
@@ -884,9 +964,22 @@ fn append_blossom_3d(
                 pal.petal,
                 pal.shade,
             );
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.38, 0.0),
-                Vec3::new(r * 0.30, r * 0.18, r * 0.30),
+            for p in 0..5usize {
+                let ang = (p as f32) * std::f32::consts::TAU / 5.0;
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.32, 0.0),
+                    ang,
+                    r * 0.56,
+                    r * 0.26,
+                    r * 0.16,
+                    r * 0.08,
+                    pal.petal,
+                    pal.highlight,
+                );
+            }
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.34, 0.0),
+                Vec3::new(r * 0.28, r * 0.20, r * 0.28),
                 0.0,
                 0.0,
                 0.0,
@@ -898,33 +991,31 @@ fn append_blossom_3d(
         FlowerStyle::Coconut => {
             for p in 0..5usize {
                 let ang = (p as f32) * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2;
-                let px = ang.cos() * r * 0.50;
-                let pz = ang.sin() * r * 0.48;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.08, pz),
-                    Vec3::new(r * 0.46, r * 0.12, r * 0.26),
-                    -ang,
-                    0.0,
-                    0.12,
-                    3,
-                    8,
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.07, 0.0),
+                    ang,
+                    r * 0.92,
+                    r * 0.34,
+                    r * 0.18,
+                    -r * 0.08,
+                    pal.shade,
                     pal.petal,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.22, 0.0),
-                Vec3::new(r * 0.32, r * 0.25, r * 0.32),
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.08, 0.0),
+                Vec3::new(r * 0.34, r * 0.32, r * 0.34),
                 0.0,
                 0.0,
                 0.0,
-                3,
-                10,
+                4,
+                12,
                 core_c,
             );
-            for (dx, dz) in [(-0.08_f32, 0.11_f32), (0.08, 0.11), (0.0, 0.20)] {
+            for (dx, dz) in [(-0.08_f32, 0.12_f32), (0.08, 0.12), (0.0, 0.21)] {
                 mb.push_oriented_ellipsoid(
-                    center + Vec3::new(dx * r, r * 0.40, dz * r),
-                    Vec3::splat(r * 0.045),
+                    center + Vec3::new(dx * r, r * 0.36, dz * r),
+                    Vec3::splat(r * 0.048),
                     0.0,
                     0.0,
                     0.0,
@@ -935,21 +1026,22 @@ fn append_blossom_3d(
             }
         }
         FlowerStyle::Pepper => {
-            for (dx, dz) in [(-0.42_f32, 0.0_f32), (0.42, 0.0), (0.0, -0.42), (0.0, 0.42)] {
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(dx * r, r * 0.08, dz * r),
-                    Vec3::new(r * 0.38, r * 0.14, r * 0.30),
-                    0.0,
-                    0.0,
-                    0.0,
-                    3,
-                    8,
+            for p in 0..4usize {
+                let ang = (p as f32) * std::f32::consts::FRAC_PI_2;
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.06, 0.0),
+                    ang,
+                    r * 0.80,
+                    r * 0.42,
+                    r * 0.14,
+                    -r * 0.04,
+                    pal.shade,
                     pal.petal,
                 );
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.19, 0.0),
-                Vec3::new(r * 0.33, r * 0.20, r * 0.31),
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.12, 0.0),
+                Vec3::new(r * 0.32, r * 0.22, r * 0.30),
                 0.0,
                 0.0,
                 0.0,
@@ -957,9 +1049,17 @@ fn append_blossom_3d(
                 8,
                 core_c,
             );
+            mb.push_capsule_segment(
+                center + Vec3::new(-r * 0.18, r * 0.22, 0.0),
+                center + Vec3::new(r * 0.26, r * 0.36, r * 0.18),
+                r * 0.14,
+                r * 0.04,
+                8,
+                PEPPER_HOT_CENTER,
+            );
             mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.35, 0.0),
-                Vec3::splat(r * 0.14),
+                center + Vec3::new(0.0, r * 0.34, 0.0),
+                Vec3::splat(r * 0.13),
                 0.0,
                 0.0,
                 0.0,
@@ -970,66 +1070,71 @@ fn append_blossom_3d(
         }
         FlowerStyle::Dandelion | FlowerStyle::Stump | FlowerStyle::BlueFlower => {
             let petals = match style {
-                FlowerStyle::Dandelion => 8usize,
+                FlowerStyle::Dandelion => 10usize,
                 FlowerStyle::Stump => 6usize,
                 _ => 5usize,
             };
-            let p_dist = r * 0.52;
-            let p_rad = if style == FlowerStyle::Dandelion {
-                r * 0.34
+            let p_len = if style == FlowerStyle::Dandelion {
+                r * 0.88
             } else {
-                r * 0.43
+                r * 0.90
+            };
+            let p_w = if style == FlowerStyle::Dandelion {
+                r * 0.28
+            } else {
+                r * 0.44
             };
             for p in 0..petals {
                 let ang =
                     (p as f32) * std::f32::consts::TAU / (petals as f32) - std::f32::consts::FRAC_PI_2;
-                let px = ang.cos() * p_dist;
-                let pz = ang.sin() * p_dist;
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(px, r * 0.06, pz),
-                    Vec3::new(p_rad, r * 0.12, p_rad * 0.8),
-                    -ang,
-                    0.0,
-                    0.12,
-                    3,
-                    8,
+                mb.push_petal_blade(
+                    center + Vec3::new(0.0, r * 0.05, 0.0),
+                    ang,
+                    p_len,
+                    p_w,
+                    r * 0.16,
+                    r * 0.02,
+                    pal.shade,
                     pal.petal,
                 );
             }
             if style == FlowerStyle::BlueFlower {
                 mb.push_ring_band(
-                    center + Vec3::new(0.0, r * 0.16, 0.0),
-                    r * 0.26,
-                    r * 0.42,
-                    r * 0.10,
+                    center + Vec3::new(0.0, r * 0.18, 0.0),
+                    r * 0.24,
+                    r * 0.44,
+                    r * 0.12,
                     12,
                     pal.highlight,
                 );
             } else if style == FlowerStyle::Dandelion {
-                mb.push_oriented_ellipsoid(
-                    center + Vec3::new(0.0, r * 0.14, 0.0),
-                    Vec3::new(r * 0.52, r * 0.14, r * 0.52),
-                    0.0,
-                    0.0,
-                    0.0,
-                    3,
-                    10,
-                    pal.highlight,
-                );
+                for p in 0..6usize {
+                    let ang = (p as f32) * std::f32::consts::TAU / 6.0 + 0.26;
+                    mb.push_petal_blade(
+                        center + Vec3::new(0.0, r * 0.14, 0.0),
+                        ang,
+                        r * 0.58,
+                        r * 0.22,
+                        r * 0.18,
+                        r * 0.12,
+                        pal.petal,
+                        pal.highlight,
+                    );
+                }
             }
-            mb.push_oriented_ellipsoid(
-                center + Vec3::new(0.0, r * 0.20, 0.0),
-                Vec3::new(r * 0.35, r * 0.18, r * 0.34),
+            mb.push_dome(
+                center + Vec3::new(0.0, r * 0.15, 0.0),
+                Vec3::new(r * 0.34, r * 0.22, r * 0.34),
                 0.0,
                 0.0,
                 0.0,
                 3,
-                8,
+                10,
                 core_c,
             );
             mb.push_oriented_ellipsoid(
-                center + Vec3::new(-r * 0.09, r * 0.33, -r * 0.06),
-                Vec3::splat(r * 0.12),
+                center + Vec3::new(-r * 0.09, r * 0.35, -r * 0.06),
+                Vec3::splat(r * 0.11),
                 0.0,
                 0.0,
                 0.0,
@@ -1038,6 +1143,17 @@ fn append_blossom_3d(
                 pal.core_shine,
             );
         }
+    }
+
+    if special_type == FlowerSpecialType::Rich && !is_wilted {
+        mb.push_faceted_gem(
+            center + Vec3::new(0.0, r * 0.56, 0.0),
+            r * 0.14,
+            r * 0.28,
+            6,
+            pal.core_shine,
+            core_c,
+        );
     }
 }
 
@@ -1076,9 +1192,9 @@ pub fn build_flower_mesh_for_spec_layered(
         FlowerPhase::Empty => {
             // Почвенный холмик + обломанный стебелёк
             let mound_r = (8.0 + (tier as f32) * 1.4) * px_to_world;
-            mb.push_oriented_ellipsoid(
-                Vec3::new(0.0, 0.04, 0.0),
-                Vec3::new(mound_r, 0.08, mound_r * 0.72),
+            mb.push_dome(
+                Vec3::new(0.0, 0.01, 0.0),
+                Vec3::new(mound_r, 0.10, mound_r * 0.78),
                 0.0,
                 0.0,
                 0.0,
@@ -1102,34 +1218,26 @@ pub fn build_flower_mesh_for_spec_layered(
                 true,
             );
             if effective_style != FlowerStyle::Cactus {
-                mb.push_oriented_ellipsoid(
-                    Vec3::new(-4.5 * px_to_world, 0.14, 0.06),
-                    Vec3::new(4.2 * px_to_world, 0.05, 2.0 * px_to_world),
-                    -0.4,
-                    0.18,
-                    0.0,
-                    2,
-                    6,
-                    FLOWER_WILTED_GREEN,
-                );
-                mb.push_oriented_ellipsoid(
-                    Vec3::new(4.5 * px_to_world, 0.14, 0.06),
-                    Vec3::new(4.2 * px_to_world, 0.05, 2.0 * px_to_world),
-                    0.4,
-                    0.18,
-                    0.0,
-                    2,
-                    6,
-                    FLOWER_WILTED_GREEN,
-                );
+                for ang in [-2.6_f32, -0.5_f32] {
+                    mb.push_petal_blade(
+                        Vec3::new(0.0, 0.14, 0.03),
+                        ang,
+                        7.8 * px_to_world,
+                        2.8 * px_to_world,
+                        0.05,
+                        -0.02,
+                        FLOWER_WILTED_GREEN,
+                        FLOWER_WILTED_GREEN,
+                    );
+                }
             }
             return mb.build();
         }
         FlowerPhase::Sprout => {
             let mound_r = (9.0 + (tier as f32) * 1.4) * px_to_world;
-            mb.push_oriented_ellipsoid(
-                Vec3::new(0.0, 0.05, 0.0),
-                Vec3::new(mound_r, 0.09, mound_r * 0.75),
+            mb.push_dome(
+                Vec3::new(0.0, 0.01, 0.0),
+                Vec3::new(mound_r, 0.11, mound_r * 0.80),
                 0.0,
                 0.0,
                 0.0,
@@ -1145,33 +1253,33 @@ pub fn build_flower_mesh_for_spec_layered(
             mb.push_tapered_cylinder(
                 Vec2::ZERO,
                 0.06,
-                0.44,
+                0.46,
                 2.3 * px_to_world,
                 1.9 * px_to_world,
                 6,
                 shoot_c,
                 true,
             );
-            let leaf_span = (5.2 + (tier as f32) * 1.1) * px_to_world;
-            mb.push_oriented_ellipsoid(
-                Vec3::new(-leaf_span * 0.75, 0.36, 0.02),
-                Vec3::new(leaf_span, 0.06, 3.0 * px_to_world),
-                -0.48,
-                0.22,
-                0.0,
-                2,
-                7,
+            let leaf_span = (8.8 + (tier as f32) * 1.4) * px_to_world;
+            mb.push_petal_blade(
+                Vec3::new(0.0, 0.34, 0.01),
+                -2.65,
+                leaf_span,
+                4.2 * px_to_world,
+                0.09,
+                0.01,
+                FLOWER_FOLIAGE_GREEN,
                 FLOWER_FOLIAGE_LIGHT,
             );
-            mb.push_oriented_ellipsoid(
-                Vec3::new(leaf_span * 0.75, 0.36, 0.02),
-                Vec3::new(leaf_span, 0.06, 3.0 * px_to_world),
-                0.48,
-                0.22,
-                0.0,
-                2,
-                7,
+            mb.push_petal_blade(
+                Vec3::new(0.0, 0.34, 0.01),
+                -0.48,
+                leaf_span,
+                4.2 * px_to_world,
+                0.09,
+                0.01,
                 FLOWER_FOLIAGE_MID,
+                FLOWER_FOLIAGE_LIGHT,
             );
             return mb.build();
         }
@@ -1219,26 +1327,18 @@ pub fn build_flower_mesh_for_spec_layered(
             effective_style,
             FlowerStyle::Mushroom | FlowerStyle::Cactus
         ) {
-            mb.push_oriented_ellipsoid(
-                Vec3::new(-6.8 * px_to_world, 0.26, 0.04),
-                Vec3::new(6.2 * px_to_world, 0.07, 2.9 * px_to_world),
-                -0.42,
-                0.2,
-                0.0,
-                2,
-                7,
-                FLOWER_FOLIAGE_GREEN,
-            );
-            mb.push_oriented_ellipsoid(
-                Vec3::new(6.8 * px_to_world, 0.26, 0.04),
-                Vec3::new(6.2 * px_to_world, 0.07, 2.9 * px_to_world),
-                0.42,
-                0.2,
-                0.0,
-                2,
-                7,
-                FLOWER_FOLIAGE_GREEN,
-            );
+            for ang in [-2.65_f32, -0.48_f32] {
+                mb.push_petal_blade(
+                    Vec3::new(0.0, 0.25, 0.03),
+                    ang,
+                    10.5 * px_to_world,
+                    4.2 * px_to_world,
+                    0.08,
+                    -0.02,
+                    FLOWER_FOLIAGE_GREEN,
+                    FLOWER_FOLIAGE_LIGHT,
+                );
+            }
         }
         match tier {
             0 => append_bud_3d(
@@ -1365,40 +1465,32 @@ pub fn build_flower_mesh_for_spec_layered(
         };
         for l_idx in 0..4usize {
             let ang = (l_idx as f32) * std::f32::consts::FRAC_PI_2 + 0.4;
-            mb.push_oriented_ellipsoid(
-                Vec3::new(
-                    ang.cos() * 9.5 * px_to_world,
-                    0.18 + head_offset * 0.2,
-                    ang.sin() * 9.5 * px_to_world,
-                ),
-                Vec3::new(6.8 * px_to_world, 0.08, 3.3 * px_to_world),
-                -ang,
-                0.22,
-                0.0,
-                2,
-                6,
+            mb.push_petal_blade(
+                Vec3::new(0.0, 0.16 + head_offset * 0.2, 0.0),
+                ang,
+                14.0 * px_to_world,
+                4.8 * px_to_world,
+                0.10,
+                -0.02,
+                stem_color,
                 leaf_c,
             );
         }
         if lush_layers >= 3 {
             for p_idx in 0..ring_count {
                 let ang = (p_idx as f32) * std::f32::consts::TAU / (ring_count as f32);
-                mb.push_oriented_ellipsoid(
+                mb.push_petal_blade(
                     Vec3::new(
-                        ang.cos() * ring_radius,
-                        0.56 + head_offset + ((p_idx % 2) as f32) * 0.09,
-                        ang.sin() * ring_radius,
+                        ang.cos() * ring_radius * 0.45,
+                        0.52 + head_offset + ((p_idx % 2) as f32) * 0.08,
+                        ang.sin() * ring_radius * 0.45,
                     ),
-                    Vec3::new(
-                        4.8 * phase_scale * px_to_world,
-                        2.1 * phase_scale * px_to_world,
-                        3.8 * phase_scale * px_to_world,
-                    ),
-                    -ang,
-                    0.15,
-                    0.0,
-                    2,
-                    6,
+                    ang,
+                    ring_radius * 0.92,
+                    5.2 * phase_scale * px_to_world,
+                    0.12,
+                    0.02,
+                    pal.shade,
                     if p_idx % 2 == 0 { pal.petal } else { pal.highlight },
                 );
             }
@@ -1425,20 +1517,28 @@ pub fn build_flower_mesh_for_spec_layered(
             20,
             BLOOMP_RING_COLOR,
         );
+        mb.push_star_prism(
+            Vec3::new(0.0, 0.72, 0.0),
+            16,
+            20.0 * px_to_world,
+            13.5 * px_to_world,
+            0.04,
+            0.0,
+            BLOOMP_SPARKLE_COLOR,
+            BLOOMP_RING_COLOR,
+        );
         for (sx, sy, sz, sr) in [
-            (-0.82_f32, 1.00_f32, 0.45_f32, 0.12_f32),
-            (0.80, 0.96, 0.35, 0.11),
-            (-0.64, 0.84, -0.52, 0.10),
-            (0.68, 0.90, -0.45, 0.11),
+            (-0.82_f32, 1.00_f32, 0.45_f32, 0.14_f32),
+            (0.80, 0.96, 0.35, 0.13),
+            (-0.64, 0.84, -0.52, 0.12),
+            (0.68, 0.90, -0.45, 0.13),
         ] {
-            mb.push_oriented_ellipsoid(
+            mb.push_faceted_gem(
                 Vec3::new(sx, sy, sz),
-                Vec3::splat(sr),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                5,
+                sr * 0.75,
+                sr * 1.5,
+                4,
+                Color::WHITE,
                 BLOOMP_SPARKLE_COLOR,
             );
         }

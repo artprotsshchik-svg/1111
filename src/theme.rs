@@ -205,6 +205,13 @@ pub struct WorldTheme {
     pub dispenser_idle_stroke: Color,
     pub dispenser_ready_label: Color,
     pub dispenser_idle_label: Color,
+    /// Тёплые медовые фонари и мозаичные/кристальные акценты мира.
+    pub plaza_mosaic_accent: Color,
+    pub lantern_warm: Color,
+    pub crystal_vein: Color,
+    pub plaza_arch_stone: Color,
+    pub plaza_planter_wood: Color,
+    pub honey_jar_amber: Color,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -337,6 +344,14 @@ pub struct CharactersTheme {
     pub bee_gifted_star: Color,
     /// Светлый металлический кант и заклёпки на снаряжении/улье.
     pub metal_trim: Color,
+    /// Латунные детали, медные катушки, кожаные ремни, кристалл и мятная глазурь снаряжения.
+    pub brass_trim: Color,
+    pub copper_coil: Color,
+    pub leather_dark: Color,
+    pub leather_light: Color,
+    pub crystal_cyan: Color,
+    pub candy_mint: Color,
+    pub hive_lantern_glow: Color,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -380,6 +395,10 @@ pub struct EffectsTheme {
     pub pollen_sparkle_count: usize,
     pub pollen_sparkle_speed: f64,
     pub pollen_sparkle_life: f64,
+    /// Декоративные акценты жетонов, бабочек и ростков.
+    pub token_rim_highlight: Color,
+    pub butterfly_spot: Color,
+    pub sprout_crystal_tip: Color,
 }
 
 /// Стиль A «мягкий low-poly, тёплый закат»: свет, небо, дымка.
@@ -647,6 +666,12 @@ pub const THEME: Theme = Theme {
         dispenser_idle_stroke: Color::srgb_u8(0xD9, 0x77, 0x06),
         dispenser_ready_label: Color::srgb_u8(0xDC, 0xFC, 0xE7),
         dispenser_idle_label: Color::srgb_u8(0xFF, 0xFB, 0xEB),
+        plaza_mosaic_accent: Color::srgb_u8(0xF5, 0x9E, 0x0B),
+        lantern_warm: Color::srgb_u8(0xFE, 0xF0, 0x8A),
+        crystal_vein: Color::srgb_u8(0x67, 0xE8, 0xF9),
+        plaza_arch_stone: Color::srgb_u8(0xE7, 0xDF, 0xCB),
+        plaza_planter_wood: Color::srgb_u8(0x9A, 0x58, 0x26),
+        honey_jar_amber: Color::srgba(245.0 / 255.0, 158.0 / 255.0, 11.0 / 255.0, 0.88),
     },
     flowers: FlowersTheme {
         shadow: Color::srgba(20.0 / 255.0, 48.0 / 255.0, 16.0 / 255.0, 0.18),
@@ -772,6 +797,13 @@ pub const THEME: Theme = Theme {
         eye_glint: Color::srgb_u8(0xFF, 0xFB, 0xEB),
         bee_gifted_star: Color::srgb_u8(0xFE, 0xF0, 0x8A),
         metal_trim: Color::srgb_u8(0x94, 0xA3, 0xB8),
+        brass_trim: Color::srgb_u8(0xF5, 0x9E, 0x0B),
+        copper_coil: Color::srgb_u8(0xEA, 0x58, 0x0C),
+        leather_dark: Color::srgb_u8(0x5B, 0x2C, 0x10),
+        leather_light: Color::srgb_u8(0x9A, 0x58, 0x26),
+        crystal_cyan: Color::srgb_u8(0x67, 0xE8, 0xF9),
+        candy_mint: Color::srgb_u8(0x6E, 0xE7, 0xB7),
+        hive_lantern_glow: Color::srgb_u8(0xFE, 0xF0, 0x8A),
     },
     effects: EffectsTheme {
         token_shadow: Color::srgba(22.0 / 255.0, 48.0 / 255.0, 18.0 / 255.0, 0.24),
@@ -823,6 +855,9 @@ pub const THEME: Theme = Theme {
         pollen_sparkle_count: 4,
         pollen_sparkle_speed: 95.0,
         pollen_sparkle_life: 0.36,
+        token_rim_highlight: Color::srgb_u8(0xFE, 0xF9, 0xC3),
+        butterfly_spot: Color::srgb_u8(0xFF, 0xFB, 0xEB),
+        sprout_crystal_tip: Color::srgb_u8(0xA7, 0xF3, 0xD0),
     },
     atmosphere: AtmosphereTheme {
         sky_zenith: Color::srgb_u8(0xF7, 0xA1, 0xB0),

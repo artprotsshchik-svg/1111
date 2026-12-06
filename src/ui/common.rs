@@ -15,8 +15,9 @@ use roymed_core::logic::{
     deserialize_save_state, serialize_save_state, SAVE_STORAGE_KEY,
 };
 use roymed_core::types::{
-    AbilityKind, AmuletKind, AppLanguage, BeeSpeciesDef, GameSaveState, OfflineSummary,
-    PartialAmuletBonuses, RarityTier,
+    AbilityKind, AmuletKind, AppLanguage, BeeSpeciesDef, BeeSpeciesId, BossKind,
+    EntityInspectKind, GameSaveState, ItemId, MobKind, OfflineSummary, PartialAmuletBonuses,
+    RarityTier, StickerId,
 };
 
 use crate::theme::{parse_theme_color_or, THEME};
@@ -357,7 +358,19 @@ pub fn spawn_key_stat_tile(
         });
 }
 
-/// Стилизованный портрет пчелы в рамке редкости (тело + полоска + глаза + одарённая звезда).
+fn mix_ui_color(a: Color, b: Color, t: f32) -> Color {
+    let sa = Srgba::from(a);
+    let sb = Srgba::from(b);
+    let k = t.clamp(0.0, 1.0);
+    Color::srgba(
+        sa.red + (sb.red - sa.red) * k,
+        sa.green + (sb.green - sa.green) * k,
+        sa.blue + (sb.blue - sa.blue) * k,
+        sa.alpha + (sb.alpha - sa.alpha) * k,
+    )
+}
+
+/// Стилизованный процедурный 2D-портрет пчелы в рамке редкости (крылья, усики, блик, глаза, аксессуар вида).
 pub fn spawn_bee_portrait(
     parent: &mut ChildSpawnerCommands,
     sp: &BeeSpeciesDef,
@@ -368,11 +381,21 @@ pub fn spawn_bee_portrait(
     let card_bg = rarity_card_bg(sp.rarity);
     let body_col = parse_theme_color_or(&sp.body_color, UiPalette::ACCENT_GOLD);
     let stripe_col = parse_theme_color_or(&sp.stripe_color, UiPalette::PANEL_HEADER);
+    let accent_col = parse_theme_color_or(&sp.accent_color, rarity_col);
     let border_col = if is_gifted {
         UiPalette::ACCENT_GOLD
     } else {
         rarity_col
     };
+    let wing_col = THEME.ui.cream_text.with_alpha(0.78);
+    let gloss_col = mix_ui_color(body_col, Color::WHITE, 0.45);
+    let cheek_col = THEME.characters.cheek_blush.with_alpha(0.85);
+    let glint_col = THEME.characters.eye_glint;
+
+    let body_w = (size_px * 0.62).max(20.0);
+    let body_h = (size_px * 0.44).max(15.0);
+    let wing_w = (size_px * 0.25).max(8.0);
+    let wing_h = (size_px * 0.22).max(7.0);
 
     parent
         .spawn((
@@ -380,8 +403,10 @@ pub fn spawn_bee_portrait(
                 width: Val::Px(size_px),
                 height: Val::Px(size_px),
                 flex_shrink: 0.0,
+                position_type: PositionType::Relative,
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
                 border: UiRect::all(Val::Px(if is_gifted { 2.5 } else { 2.0 })),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
@@ -390,18 +415,78 @@ pub fn spawn_bee_portrait(
             BorderColor::all(border_col),
         ))
         .with_children(|frame| {
-            // Мини-силуэт пчелы: округлый корпус, центральная полоса и два глаза
-            let body_w = (size_px * 0.62).max(20.0);
-            let body_h = (size_px * 0.44).max(15.0);
+            // Верхний мягкий глянцевый блик рамки портрета
+            frame.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(3.0),
+                    right: Val::Px(3.0),
+                    top: Val::Px(2.0),
+                    height: Val::Px((size_px * 0.16).max(5.0)),
+                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.08)),
+            ));
+
+            // Пара полупрозрачных крылышек за корпусом
+            for dx in [-0.14_f32, 0.04_f32] {
+                frame.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(size_px * (0.42 + dx)),
+                        top: Val::Px(size_px * 0.14),
+                        width: Val::Px(wing_w),
+                        height: Val::Px(wing_h),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(wing_h * 0.5)),
+                        ..default()
+                    },
+                    BackgroundColor(wing_col),
+                    BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.55)),
+                ));
+            }
+
+            // Пара усиков с капельками на голове
+            for ant_x in [0.56_f32, 0.68_f32] {
+                frame.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(size_px * ant_x),
+                        top: Val::Px(size_px * 0.21),
+                        width: Val::Px(1.6),
+                        height: Val::Px((size_px * 0.14).max(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::PANEL_HEADER),
+                ));
+                frame.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(size_px * ant_x - 1.2),
+                        top: Val::Px(size_px * 0.18),
+                        width: Val::Px(3.8),
+                        height: Val::Px(3.8),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(accent_col),
+                ));
+            }
+
+            // Основной округлый корпус пчелы с глянцевой спинкой, полосами и мордочкой
             frame
                 .spawn((
                     Node {
+                        position_type: PositionType::Relative,
+                        margin: UiRect::top(Val::Px(size_px * 0.08)),
                         width: Val::Px(body_w),
                         height: Val::Px(body_h),
                         border: UiRect::all(Val::Px(1.5)),
                         border_radius: BorderRadius::all(Val::Px(body_h * 0.48)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::SpaceBetween,
+                        overflow: Overflow::clip(),
                         padding: UiRect::axes(Val::Px(3.0), Val::Px(0.0)),
                         ..default()
                     },
@@ -409,17 +494,50 @@ pub fn spawn_bee_portrait(
                     BorderColor::all(UiPalette::PANEL_HEADER),
                 ))
                 .with_children(|body| {
+                    // Верхний блик корпуса
                     body.spawn((
                         Node {
-                            width: Val::Px((body_w * 0.24).max(5.0)),
-                            height: Val::Percent(100.0),
-                            margin: UiRect::left(Val::Px(body_w * 0.14)),
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(body_w * 0.14),
+                            right: Val::Px(body_w * 0.14),
+                            top: Val::Px(1.5),
+                            height: Val::Px((body_h * 0.24).max(3.0)),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
                             ..default()
                         },
-                        BackgroundColor(stripe_col),
+                        BackgroundColor(gloss_col.with_alpha(0.65)),
                     ));
+
+                    // Двойная полоса пчелы
                     body.spawn(Node {
                         column_gap: Val::Px(2.0),
+                        height: Val::Percent(100.0),
+                        margin: UiRect::left(Val::Px(body_w * 0.08)),
+                        ..default()
+                    })
+                    .with_children(|stripes| {
+                        stripes.spawn((
+                            Node {
+                                width: Val::Px((body_w * 0.15).max(3.5)),
+                                height: Val::Percent(100.0),
+                                ..default()
+                            },
+                            BackgroundColor(stripe_col),
+                        ));
+                        stripes.spawn((
+                            Node {
+                                width: Val::Px((body_w * 0.12).max(3.0)),
+                                height: Val::Percent(100.0),
+                                ..default()
+                            },
+                            BackgroundColor(stripe_col),
+                        ));
+                    });
+
+                    // Глазки с бликами + опциональный визор/румянец
+                    body.spawn(Node {
+                        position_type: PositionType::Relative,
+                        column_gap: Val::Px(2.5),
                         align_items: AlignItems::Center,
                         margin: UiRect::right(Val::Px(2.0)),
                         ..default()
@@ -428,16 +546,185 @@ pub fn spawn_bee_portrait(
                         for _ in 0..2 {
                             eyes.spawn((
                                 Node {
-                                    width: Val::Px(3.5),
-                                    height: Val::Px(4.5),
-                                    border_radius: BorderRadius::all(Val::Px(2.0)),
+                                    width: Val::Px((size_px * 0.09).clamp(3.2, 5.5)),
+                                    height: Val::Px((size_px * 0.11).clamp(4.0, 6.8)),
+                                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                                    align_items: AlignItems::FlexStart,
+                                    justify_content: JustifyContent::FlexStart,
+                                    padding: UiRect::all(Val::Px(0.8)),
                                     ..default()
                                 },
                                 BackgroundColor(UiPalette::PANEL_HEADER),
-                            ));
+                            ))
+                            .with_children(|eye| {
+                                eye.spawn((
+                                    Node {
+                                        width: Val::Px(1.8),
+                                        height: Val::Px(1.8),
+                                        border_radius: BorderRadius::all(Val::Px(1.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(glint_col),
+                                ));
+                            });
+                        }
+
+                        // Тёплый румянец под глазами
+                        eyes.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                right: Val::Px(-1.0),
+                                bottom: Val::Px(-3.0),
+                                width: Val::Px(4.0),
+                                height: Val::Px(2.4),
+                                border_radius: BorderRadius::all(Val::Px(1.5)),
+                                ..default()
+                            },
+                            BackgroundColor(cheek_col),
+                        ));
+
+                        // Очки / визоры конкретных видов
+                        match sp.id {
+                            BeeSpeciesId::Cool => {
+                                eyes.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: Val::Px(-1.5),
+                                        right: Val::Px(-1.5),
+                                        top: Val::Px(-0.5),
+                                        height: Val::Px(5.2),
+                                        border_radius: BorderRadius::all(Val::Px(1.5)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(Color::srgb_u8(0x11, 0x16, 0x1F)),
+                                ));
+                            }
+                            BeeSpeciesId::Digital => {
+                                eyes.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: Val::Px(-1.5),
+                                        right: Val::Px(-1.5),
+                                        top: Val::Px(0.0),
+                                        height: Val::Px(4.5),
+                                        border_radius: BorderRadius::all(Val::Px(1.5)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(THEME.characters.crystal_cyan),
+                                ));
+                            }
+                            BeeSpeciesId::Crimson | BeeSpeciesId::Cobalt => {
+                                let vcol = if sp.id == BeeSpeciesId::Crimson {
+                                    UiPalette::POLLEN_RED
+                                } else {
+                                    UiPalette::POLLEN_BLUE
+                                };
+                                eyes.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        left: Val::Px(-1.5),
+                                        right: Val::Px(-1.5),
+                                        top: Val::Px(-0.5),
+                                        height: Val::Px(4.5),
+                                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(vcol.with_alpha(0.88)),
+                                ));
+                            }
+                            _ => {}
                         }
                     });
                 });
+
+            // Характерные головные уборы / короны / ушки видов поверх портрета
+            match sp.id {
+                BeeSpeciesId::Royal | BeeSpeciesId::Photon => {
+                    let crown_col = if sp.id == BeeSpeciesId::Photon {
+                        THEME.ui.cream_text
+                    } else {
+                        UiPalette::ACCENT_GOLD
+                    };
+                    frame.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(size_px * 0.44),
+                            top: Val::Px(size_px * 0.22),
+                            width: Val::Px((size_px * 0.24).max(10.0)),
+                            height: Val::Px((size_px * 0.11).max(4.5)),
+                            border: UiRect::all(Val::Px(1.0)),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(crown_col),
+                        BorderColor::all(UiPalette::PANEL_HEADER),
+                    ));
+                }
+                BeeSpeciesId::Music => {
+                    frame.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(size_px * 0.46),
+                            top: Val::Px(size_px * 0.24),
+                            width: Val::Px((size_px * 0.22).max(9.0)),
+                            height: Val::Px(3.5),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(THEME.characters.candy_mint),
+                    ));
+                }
+                BeeSpeciesId::Tabby => {
+                    for ex in [0.46_f32, 0.62_f32] {
+                        frame.spawn((
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Px(size_px * ex),
+                                top: Val::Px(size_px * 0.25),
+                                width: Val::Px(5.0),
+                                height: Val::Px(5.0),
+                                border_radius: BorderRadius::all(Val::Px(1.5)),
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::ACCENT_GOLD),
+                        ));
+                    }
+                }
+                BeeSpeciesId::Bomber | BeeSpeciesId::Rascal | BeeSpeciesId::Festive => {
+                    let cap_col = match sp.id {
+                        BeeSpeciesId::Rascal => UiPalette::ACCENT_RED,
+                        BeeSpeciesId::Festive => UiPalette::ACCENT_GREEN,
+                        _ => UiPalette::PANEL_HEADER,
+                    };
+                    frame.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(size_px * 0.45),
+                            top: Val::Px(size_px * 0.24),
+                            width: Val::Px((size_px * 0.26).max(11.0)),
+                            height: Val::Px((size_px * 0.10).max(4.5)),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                            ..default()
+                        },
+                        BackgroundColor(cap_col),
+                    ));
+                }
+                BeeSpeciesId::Spicy => {
+                    frame.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(size_px * 0.48),
+                            top: Val::Px(size_px * 0.21),
+                            width: Val::Px(7.0),
+                            height: Val::Px(7.0),
+                            border_radius: BorderRadius::all(Val::Px(3.5)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgb_u8(0xF9, 0x73, 0x16)),
+                    ));
+                }
+                _ => {}
+            }
 
             if is_gifted {
                 frame
@@ -446,11 +733,14 @@ pub fn spawn_bee_portrait(
                             position_type: PositionType::Absolute,
                             right: Val::Px(2.0),
                             top: Val::Px(1.0),
+                            padding: UiRect::axes(Val::Px(2.5), Val::Px(0.0)),
+                            border_radius: BorderRadius::all(Val::Px(4.0)),
                             ..default()
                         },
+                        BackgroundColor(UiPalette::PANEL_HEADER.with_alpha(0.85)),
                     ))
                     .with_children(|star| {
-                        spawn_label_shadowed(star, "*", THEME.ui_design.font_body, UiPalette::ACCENT_GOLD);
+                        spawn_label_shadowed(star, "*", THEME.ui_design.font_sm, UiPalette::ACCENT_GOLD);
                     });
             }
         });
@@ -486,6 +776,50 @@ pub fn spawn_action_button<A: Component>(
             BorderColor::all(border),
         ))
         .with_children(|btn| {
+            btn.spawn((
+                Text::new(label.into()),
+                TextFont {
+                    font_size: FontSize::Px(font_size),
+                    ..default()
+                },
+                TextColor(fg),
+            ));
+        });
+}
+
+/// Строит кнопку Chunky Game UI с кастомной процедурной 2D-иконкой слева от текста.
+pub fn spawn_icon_action_button<A: Component>(
+    parent: &mut ChildSpawnerCommands,
+    action: A,
+    label: impl Into<String>,
+    variant: BtnVariant,
+    font_size: f32,
+    pad_x: f32,
+    pad_y: f32,
+    icon_builder: impl FnOnce(&mut ChildSpawnerCommands, Color),
+) {
+    let (bg, border, fg) = variant.colors();
+    parent
+        .spawn((
+            UiButton,
+            Hovered::default(),
+            ButtonBaseBg(bg),
+            UiTransform::default(),
+            action,
+            Node {
+                padding: UiRect::axes(Val::Px(pad_x), Val::Px(pad_y)),
+                border: UiRect::new(Val::Px(2.0), Val::Px(2.0), Val::Px(2.0), Val::Px(4.0)),
+                border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                column_gap: Val::Px(6.0),
+                ..default()
+            },
+            BackgroundColor(bg),
+            BorderColor::all(border),
+        ))
+        .with_children(|btn| {
+            icon_builder(btn, fg);
             btn.spawn((
                 Text::new(label.into()),
                 TextFont {
@@ -669,28 +1003,49 @@ pub fn spawn_ability_token_icon(
         .get(&kind)
         .map(|t| parse_theme_color_or(&t.color, meta.accent))
         .unwrap_or(meta.accent);
+    let rim_col = mix_ui_color(token_color, THEME.effects.token_rim_highlight, 0.35);
 
     parent
         .spawn((
             Node {
                 width: Val::Px(size_px),
                 height: Val::Px(size_px),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
                 padding: UiRect::all(Val::Px(2.0)),
                 align_items: AlignItems::Center,
                 justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
                 border: UiRect::all(Val::Px(2.0)),
                 border_radius: BorderRadius::all(Val::Px(if size_px <= 26.0 {
-                    4.0
+                    5.0
                 } else {
                     THEME.ui_design.radius_sm
                 })),
                 ..default()
             },
-            BackgroundColor(UiPalette::PANEL_HEADER),
-            BorderColor::all(token_color),
+            BackgroundColor(mix_ui_color(UiPalette::PANEL_HEADER, token_color, 0.16)),
+            BorderColor::all(rim_col),
         ))
         .with_children(|tile| {
-            spawn_label(tile, meta.glyph, (size_px * 0.44).clamp(10.0, 14.0), token_color);
+            tile.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(2.0),
+                    right: Val::Px(2.0),
+                    top: Val::Px(1.5),
+                    height: Val::Px((size_px * 0.22).max(4.0)),
+                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.14)),
+            ));
+            spawn_label_shadowed(
+                tile,
+                meta.glyph,
+                (size_px * 0.42).clamp(10.0, 14.0),
+                token_color,
+            );
         });
 }
 
@@ -753,6 +1108,1066 @@ pub fn spawn_ability_token_chips(
 
 pub fn safe_theme_bg() -> Color {
     THEME.ui.cream_text
+}
+
+/// Тип векторного мини-силуэта экипировки для HUD, магазина и сводок.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GearIconKind {
+    Tool,
+    Backpack,
+    Mask,
+    Boots,
+    Belt,
+    Guard,
+    Sprinkler,
+    Amulet,
+}
+
+/// Процедурная 2D-иконка медового горшочка / золотой капли.
+pub fn spawn_honey_drop_icon(parent: &mut ChildSpawnerCommands, size_px: f32) {
+    let s = size_px.max(16.0);
+    let honey = UiPalette::ACCENT_GOLD;
+    let deep = UiPalette::BTN_BUY_BORDER;
+    let rim = THEME.ui.cream_text;
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_children(|root| {
+            // Верхняя капелька / горлышко горшочка
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    top: Val::Px(s * 0.08),
+                    width: Val::Px(s * 0.44),
+                    height: Val::Px(s * 0.22),
+                    border: UiRect::all(Val::Px(1.2)),
+                    border_radius: BorderRadius::all(Val::Px(s * 0.12)),
+                    ..default()
+                },
+                BackgroundColor(mix_ui_color(honey, Color::WHITE, 0.18)),
+                BorderColor::all(deep),
+            ));
+            // Округлый пузатый горшочек мёда
+            root.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    bottom: Val::Px(s * 0.06),
+                    width: Val::Px(s * 0.78),
+                    height: Val::Px(s * 0.68),
+                    border: UiRect::all(Val::Px(1.4)),
+                    border_radius: BorderRadius::all(Val::Px(s * 0.34)),
+                    ..default()
+                },
+                BackgroundColor(honey),
+                BorderColor::all(deep),
+            ))
+            .with_children(|pot| {
+                // Глянцевый медовый блик
+                pot.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(s * 0.14),
+                        top: Val::Px(s * 0.12),
+                        width: Val::Px((s * 0.20).max(3.0)),
+                        height: Val::Px((s * 0.22).max(3.5)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(rim.with_alpha(0.85)),
+                ));
+            });
+        });
+}
+
+/// Процедурная 2D-иконка золотого билета с перфорацией.
+pub fn spawn_ticket_icon(parent: &mut ChildSpawnerCommands, size_px: f32) {
+    let s = size_px.max(16.0);
+    let ticket_bg = UiPalette::ACCENT_BLUE;
+    let stripe = mix_ui_color(UiPalette::ACCENT_BLUE, Color::WHITE, 0.55);
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s * 0.72),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border: UiRect::all(Val::Px(1.4)),
+                border_radius: BorderRadius::all(Val::Px(3.5)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(ticket_bg),
+            BorderColor::all(UiPalette::PANEL_HEADER),
+        ))
+        .with_children(|tk| {
+            // Светлая поперечная полоса
+            tk.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(2.0),
+                    right: Val::Px(2.0),
+                    top: Val::Px(2.0),
+                    height: Val::Px(2.5),
+                    ..default()
+                },
+                BackgroundColor(stripe.with_alpha(0.5)),
+            ));
+            // Центральный золотой квадрат/звёздочка билета
+            tk.spawn((
+                Node {
+                    width: Val::Px((s * 0.26).max(4.5)),
+                    height: Val::Px((s * 0.26).max(4.5)),
+                    border_radius: BorderRadius::all(Val::Px(2.0)),
+                    ..default()
+                },
+                BackgroundColor(UiPalette::ACCENT_GOLD),
+            ));
+            // Боковые вырезы перфорации
+            for side_left in [true, false] {
+                tk.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: if side_left { Val::Px(-2.5) } else { Val::Auto },
+                        right: if side_left { Val::Auto } else { Val::Px(-2.5) },
+                        width: Val::Px(4.5),
+                        height: Val::Px(4.5),
+                        border_radius: BorderRadius::all(Val::Px(2.5)),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::PANEL_HEADER),
+                ));
+            }
+        });
+}
+
+/// Процедурная 2D-иконка четырёхлепесткового цветка пыльцы.
+pub fn spawn_pollen_flower_icon(parent: &mut ChildSpawnerCommands, size_px: f32, petal_col: Color) {
+    let s = size_px.max(16.0);
+    let ps = (s * 0.42).max(5.0);
+    parent
+        .spawn(Node {
+            width: Val::Px(s),
+            height: Val::Px(s),
+            flex_shrink: 0.0,
+            position_type: PositionType::Relative,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|fl| {
+            let offsets = [
+                (0.5, 0.06),
+                (0.5, 0.52),
+                (0.06, 0.29),
+                (0.52, 0.29),
+            ];
+            for (fx, fy) in offsets {
+                fl.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(s * fx - if fx == 0.5 { ps * 0.5 } else { 0.0 }),
+                        top: Val::Px(s * fy),
+                        width: Val::Px(ps),
+                        height: Val::Px(ps),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(ps * 0.5)),
+                        ..default()
+                    },
+                    BackgroundColor(petal_col),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+            }
+            // Золотая сердцевина
+            let cs = (s * 0.36).max(5.0);
+            fl.spawn((
+                Node {
+                    width: Val::Px(cs),
+                    height: Val::Px(cs),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(cs * 0.5)),
+                    ..default()
+                },
+                BackgroundColor(UiPalette::ACCENT_GOLD),
+                BorderColor::all(UiPalette::PANEL_HEADER),
+            ));
+        });
+}
+
+/// Процедурная 2D-иконка яйца пчелы с узором и глянцевым бликом.
+pub fn spawn_egg_icon(
+    parent: &mut ChildSpawnerCommands,
+    size_px: f32,
+    primary: Color,
+    accent: Color,
+) {
+    let s = size_px.max(16.0);
+    let egg_w = s * 0.76;
+    let egg_h = s * 0.94;
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s),
+                flex_shrink: 0.0,
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+        ))
+        .with_children(|wrap| {
+            wrap.spawn((
+                Node {
+                    width: Val::Px(egg_w),
+                    height: Val::Px(egg_h),
+                    position_type: PositionType::Relative,
+                    overflow: Overflow::clip(),
+                    border: UiRect::all(Val::Px(1.5)),
+                    border_radius: BorderRadius::px(
+                        egg_w * 0.50,
+                        egg_w * 0.50,
+                        egg_w * 0.38,
+                        egg_w * 0.38,
+                    ),
+                    ..default()
+                },
+                BackgroundColor(primary),
+                BorderColor::all(UiPalette::PANEL_HEADER),
+            ))
+            .with_children(|egg| {
+                // Поясная лента / крапинки
+                egg.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(0.0),
+                        right: Val::Px(0.0),
+                        top: Val::Px(egg_h * 0.44),
+                        height: Val::Px((egg_h * 0.22).max(3.5)),
+                        ..default()
+                    },
+                    BackgroundColor(accent),
+                ));
+                // Блик сверху слева
+                egg.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(egg_w * 0.20),
+                        top: Val::Px(egg_h * 0.14),
+                        width: Val::Px((egg_w * 0.26).max(3.0)),
+                        height: Val::Px((egg_h * 0.18).max(3.0)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.75)),
+                ));
+            });
+        });
+}
+
+/// Процедурная 2D-иконка экипировки (инструмент, рюкзак, маска, ботинки, пояс, наплечник, спринклер, амулет).
+pub fn spawn_gear_icon(
+    parent: &mut ChildSpawnerCommands,
+    size_px: f32,
+    kind: GearIconKind,
+    primary: Color,
+    accent: Color,
+) {
+    let s = size_px.max(16.0);
+    parent
+        .spawn(Node {
+            width: Val::Px(s),
+            height: Val::Px(s),
+            flex_shrink: 0.0,
+            position_type: PositionType::Relative,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|g| match kind {
+            GearIconKind::Tool => {
+                // Рукоять + широкая головка инструмента
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(s * 0.10),
+                        width: Val::Px((s * 0.22).max(3.5)),
+                        height: Val::Px(s * 0.56),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(THEME.characters.leather_light),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.12),
+                        width: Val::Px(s * 0.78),
+                        height: Val::Px(s * 0.34),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(accent),
+                ));
+            }
+            GearIconKind::Backpack => {
+                // Верхняя ручка
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.06),
+                        width: Val::Px(s * 0.36),
+                        height: Val::Px(s * 0.18),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::PANEL_HEADER),
+                    BorderColor::all(accent),
+                ));
+                // Корпус рюкзака с карманом
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.72),
+                        height: Val::Px(s * 0.72),
+                        border: UiRect::all(Val::Px(1.4)),
+                        border_radius: BorderRadius::all(Val::Px(5.0)),
+                        align_items: AlignItems::FlexEnd,
+                        justify_content: JustifyContent::Center,
+                        padding: UiRect::bottom(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|pack| {
+                    pack.spawn((
+                        Node {
+                            width: Val::Px(s * 0.44),
+                            height: Val::Px(s * 0.24),
+                            border_radius: BorderRadius::all(Val::Px(2.5)),
+                            ..default()
+                        },
+                        BackgroundColor(accent),
+                    ));
+                });
+            }
+            GearIconKind::Mask => {
+                // Округлый шлем/маска с парой светящихся линз
+                g.spawn((
+                    Node {
+                        width: Val::Px(s * 0.84),
+                        height: Val::Px(s * 0.66),
+                        border: UiRect::all(Val::Px(1.4)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.26)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceEvenly,
+                        padding: UiRect::axes(Val::Px(2.0), Val::Px(0.0)),
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|m| {
+                    for _ in 0..2 {
+                        m.spawn((
+                            Node {
+                                width: Val::Px((s * 0.24).max(4.0)),
+                                height: Val::Px((s * 0.22).max(4.0)),
+                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(accent),
+                        ));
+                    }
+                });
+            }
+            GearIconKind::Boots => {
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(s * 0.16),
+                        top: Val::Px(s * 0.14),
+                        width: Val::Px(s * 0.38),
+                        height: Val::Px(s * 0.58),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(s * 0.14),
+                        bottom: Val::Px(s * 0.10),
+                        width: Val::Px(s * 0.72),
+                        height: Val::Px(s * 0.28),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(3.5)),
+                        ..default()
+                    },
+                    BackgroundColor(accent),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+            }
+            GearIconKind::Belt => {
+                g.spawn((
+                    Node {
+                        width: Val::Px(s * 0.88),
+                        height: Val::Px(s * 0.36),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|b| {
+                    b.spawn((
+                        Node {
+                            width: Val::Px(s * 0.30),
+                            height: Val::Px(s * 0.44),
+                            border: UiRect::all(Val::Px(1.4)),
+                            border_radius: BorderRadius::all(Val::Px(2.5)),
+                            ..default()
+                        },
+                        BackgroundColor(UiPalette::PANEL_HEADER),
+                        BorderColor::all(accent),
+                    ));
+                });
+            }
+            GearIconKind::Guard => {
+                // Двуслойный наплечный щиток
+                g.spawn((
+                    Node {
+                        width: Val::Px(s * 0.82),
+                        height: Val::Px(s * 0.68),
+                        border: UiRect::all(Val::Px(1.4)),
+                        border_radius: BorderRadius::px(s * 0.38, s * 0.38, 4.0, 4.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|gd| {
+                    gd.spawn((
+                        Node {
+                            width: Val::Px(s * 0.36),
+                            height: Val::Px(s * 0.28),
+                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                            ..default()
+                        },
+                        BackgroundColor(accent),
+                    ));
+                });
+            }
+            GearIconKind::Sprinkler => {
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(s * 0.10),
+                        width: Val::Px((s * 0.24).max(4.0)),
+                        height: Val::Px(s * 0.56),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(primary),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+                g.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.22),
+                        width: Val::Px(s * 0.78),
+                        height: Val::Px((s * 0.22).max(4.0)),
+                        border: UiRect::all(Val::Px(1.0)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(accent),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+            }
+            GearIconKind::Amulet => {
+                g.spawn((
+                    Node {
+                        width: Val::Px(s * 0.82),
+                        height: Val::Px(s * 0.82),
+                        border: UiRect::all(Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.41)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(mix_ui_color(primary, UiPalette::PANEL_HEADER, 0.35)),
+                    BorderColor::all(accent),
+                ))
+                .with_children(|am| {
+                    am.spawn((
+                        Node {
+                            width: Val::Px(s * 0.36),
+                            height: Val::Px(s * 0.36),
+                            border_radius: BorderRadius::all(Val::Px(s * 0.18)),
+                            ..default()
+                        },
+                        BackgroundColor(accent),
+                    ));
+                });
+            }
+        });
+}
+
+/// Процедурная 2D-иконка ресурса/предмета (лакомство, ягоды, желе, эликсир, пропуск, боб, драйв).
+pub fn spawn_resource_pip_icon(
+    parent: &mut ChildSpawnerCommands,
+    size_px: f32,
+    item_id: ItemId,
+    color: Color,
+) {
+    let s = size_px.max(16.0);
+    parent
+        .spawn(Node {
+            width: Val::Px(s),
+            height: Val::Px(s),
+            flex_shrink: 0.0,
+            position_type: PositionType::Relative,
+            align_items: AlignItems::Center,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|root| match item_id {
+            ItemId::RoyalJelly | ItemId::StarJelly => {
+                let jar_col = if item_id == ItemId::StarJelly {
+                    UiPalette::ACCENT_GOLD
+                } else {
+                    color
+                };
+                // Крышка банки
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.10),
+                        width: Val::Px(s * 0.54),
+                        height: Val::Px(s * 0.18),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::TEXT),
+                ));
+                // Банка с желе
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.70),
+                        height: Val::Px(s * 0.68),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        ..default()
+                    },
+                    BackgroundColor(jar_col),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|jar| {
+                    jar.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(2.5),
+                            top: Val::Px(2.5),
+                            width: Val::Px(3.0),
+                            height: Val::Px(4.0),
+                            border_radius: BorderRadius::all(Val::Px(1.5)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.72)),
+                    ));
+                });
+            }
+            ItemId::Strawberry | ItemId::Blueberry | ItemId::Pineapple => {
+                // Зелёный листик сверху
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.42),
+                        height: Val::Px(s * 0.20),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::ACCENT_GREEN),
+                ));
+                // Плод
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.68),
+                        height: Val::Px(s * 0.68),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.34)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ));
+            }
+            ItemId::Oil
+            | ItemId::Enzymes
+            | ItemId::RedExtract
+            | ItemId::BlueExtract
+            | ItemId::Glue
+            | ItemId::Glitter => {
+                // Узкое горлышко с пробкой
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.32),
+                        height: Val::Px(s * 0.24),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(THEME.characters.leather_light),
+                ));
+                // Колба с эликсиром
+                root.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.72),
+                        height: Val::Px(s * 0.64),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.32)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|fl| {
+                    fl.spawn((
+                        Node {
+                            position_type: PositionType::Absolute,
+                            left: Val::Px(3.0),
+                            top: Val::Px(2.5),
+                            width: Val::Px(3.0),
+                            height: Val::Px(3.0),
+                            border_radius: BorderRadius::all(Val::Px(1.5)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.78)),
+                    ));
+                });
+            }
+            ItemId::Treat | ItemId::StarTreat => {
+                let col = if item_id == ItemId::StarTreat {
+                    UiPalette::ACCENT_GOLD
+                } else {
+                    mix_ui_color(UiPalette::ACCENT_GOLD, THEME.characters.leather_light, 0.45)
+                };
+                root.spawn((
+                    Node {
+                        width: Val::Px(s * 0.80),
+                        height: Val::Px(s * 0.58),
+                        border: UiRect::all(Val::Px(1.3)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.28)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(col),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|tr| {
+                    if item_id == ItemId::StarTreat {
+                        tr.spawn((
+                            Node {
+                                width: Val::Px(s * 0.28),
+                                height: Val::Px(s * 0.28),
+                                border_radius: BorderRadius::all(Val::Px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::WHITE),
+                        ));
+                    }
+                });
+            }
+            ItemId::RoboPass | ItemId::AntPass => {
+                root.spawn((
+                    Node {
+                        width: Val::Px(s * 0.86),
+                        height: Val::Px(s * 0.62),
+                        border: UiRect::all(Val::Px(1.4)),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        padding: UiRect::axes(Val::Px(3.0), Val::Px(0.0)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|pass| {
+                    pass.spawn((
+                        Node {
+                            width: Val::Px(3.5),
+                            height: Val::Px(3.5),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(UiPalette::PANEL_HEADER),
+                    ));
+                    pass.spawn((
+                        Node {
+                            width: Val::Px(s * 0.34),
+                            height: Val::Px(2.5),
+                            ..default()
+                        },
+                        BackgroundColor(UiPalette::TEXT),
+                    ));
+                });
+            }
+            ItemId::GlitchedDrive => {
+                root.spawn((
+                    Node {
+                        width: Val::Px(s * 0.78),
+                        height: Val::Px(s * 0.78),
+                        border: UiRect::all(Val::Px(1.4)),
+                        border_radius: BorderRadius::all(Val::Px(3.5)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::PANEL_HEADER),
+                    BorderColor::all(THEME.characters.crystal_cyan),
+                ))
+                .with_children(|drv| {
+                    drv.spawn((
+                        Node {
+                            width: Val::Px(s * 0.36),
+                            height: Val::Px(s * 0.36),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(THEME.characters.crystal_cyan),
+                    ));
+                });
+            }
+            _ => {
+                // Универсальный самоцвет / боб / конфетка / семечко с бликом
+                root.spawn((
+                    Node {
+                        width: Val::Px(s * 0.74),
+                        height: Val::Px(s * 0.74),
+                        border: UiRect::all(Val::Px(1.4)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.36)),
+                        align_items: AlignItems::FlexStart,
+                        justify_content: JustifyContent::FlexStart,
+                        padding: UiRect::all(Val::Px(2.5)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|gem| {
+                    gem.spawn((
+                        Node {
+                            width: Val::Px(3.0),
+                            height: Val::Px(3.0),
+                            border_radius: BorderRadius::all(Val::Px(1.5)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.78)),
+                    ));
+                });
+            }
+        });
+}
+
+/// Процедурный 2D-герб ранга мастерства / достижения.
+pub fn spawn_rank_crest_icon(parent: &mut ChildSpawnerCommands, size_px: f32, rank_color: Color) {
+    let s = size_px.max(18.0);
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s),
+                flex_shrink: 0.0,
+                border: UiRect::all(Val::Px(1.8)),
+                border_radius: BorderRadius::px(4.0, 4.0, s * 0.45, s * 0.45),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(mix_ui_color(UiPalette::PANEL_HEADER, rank_color, 0.25)),
+            BorderColor::all(rank_color),
+        ))
+        .with_children(|shield| {
+            shield.spawn((
+                Node {
+                    width: Val::Px(s * 0.42),
+                    height: Val::Px(s * 0.42),
+                    border: UiRect::all(Val::Px(1.0)),
+                    border_radius: BorderRadius::all(Val::Px(s * 0.21)),
+                    ..default()
+                },
+                BackgroundColor(rank_color),
+                BorderColor::all(THEME.ui.cream_text),
+            ));
+        });
+}
+
+/// Процедурная 2D-карточка коллекционного стикера (вырубной глянцевый контур + уголок + тематическая эмблема).
+pub fn spawn_sticker_icon(
+    parent: &mut ChildSpawnerCommands,
+    size_px: f32,
+    id: StickerId,
+    accent_color: Color,
+) {
+    let s = size_px.max(22.0);
+    let tag = format!("{id:?}").to_ascii_lowercase();
+    let inner_bg = mix_ui_color(UiPalette::PANEL_HEADER, accent_color, 0.24);
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
+                border: UiRect::all(Val::Px(2.0)),
+                border_radius: BorderRadius::px(6.0, 3.0, 6.0, 6.0),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(inner_bg),
+            BorderColor::all(THEME.ui.cream_text),
+        ))
+        .with_children(|st| {
+            // Загнутый правый верхний уголок наклейки
+            st.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    right: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Px((s * 0.26).max(6.0)),
+                    height: Val::Px((s * 0.26).max(6.0)),
+                    border_radius: BorderRadius::bottom_left(Val::Px(4.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(1.0, 1.0, 1.0, 0.85)),
+            ));
+
+            // Внутренний силуэт по виду стикера
+            if tag.contains("crown") || tag.contains("king") || tag.contains("royal") {
+                st.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(1.5),
+                    ..default()
+                })
+                .with_children(|c| {
+                    c.spawn(Node {
+                        column_gap: Val::Px(2.0),
+                        align_items: AlignItems::FlexEnd,
+                        ..default()
+                    })
+                    .with_children(|pts| {
+                        for h in [0.22_f32, 0.34_f32, 0.22_f32] {
+                            pts.spawn((
+                                Node {
+                                    width: Val::Px(s * 0.12),
+                                    height: Val::Px(s * h),
+                                    border_radius: BorderRadius::top(Val::Px(2.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(accent_color),
+                            ));
+                        }
+                    });
+                    c.spawn((
+                        Node {
+                            width: Val::Px(s * 0.52),
+                            height: Val::Px(s * 0.16),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(THEME.ui.gold),
+                    ));
+                });
+            } else if tag.contains("leaf") || tag.contains("clover") || tag.contains("sprout") {
+                st.spawn((
+                    Node {
+                        width: Val::Px(s * 0.48),
+                        height: Val::Px(s * 0.48),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::px(s * 0.24, 3.0, s * 0.24, 3.0),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(accent_color),
+                    BorderColor::all(THEME.ui.cream_text),
+                ))
+                .with_children(|leaf| {
+                    leaf.spawn((
+                        Node {
+                            width: Val::Px(2.0),
+                            height: Val::Px(s * 0.30),
+                            ..default()
+                        },
+                        BackgroundColor(THEME.ui.cream_text),
+                    ));
+                });
+            } else if tag.contains("honey") || tag.contains("drop") || tag.contains("nectar") {
+                spawn_honey_drop_icon(st, s * 0.62);
+            } else if tag.contains("star") || tag.contains("sun") || tag.contains("flower") {
+                spawn_pollen_flower_icon(st, s * 0.66, accent_color);
+            } else {
+                // Кристалл / самоцвет-стикер по умолчанию с бликом
+                st.spawn((
+                    Node {
+                        width: Val::Px(s * 0.48),
+                        height: Val::Px(s * 0.48),
+                        border: UiRect::all(Val::Px(1.5)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.16)),
+                        align_items: AlignItems::FlexStart,
+                        justify_content: JustifyContent::FlexStart,
+                        padding: UiRect::all(Val::Px(2.5)),
+                        ..default()
+                    },
+                    BackgroundColor(accent_color),
+                    BorderColor::all(THEME.ui.cream_text),
+                ))
+                .with_children(|gem| {
+                    gem.spawn((
+                        Node {
+                            width: Val::Px((s * 0.14).max(3.0)),
+                            height: Val::Px((s * 0.14).max(3.0)),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::WHITE),
+                    ));
+                });
+            }
+        });
+}
+
+/// Процедурный 2D-портрет полевого моба или босса для поповера осмотра и полосы босса.
+pub fn spawn_entity_portrait(
+    parent: &mut ChildSpawnerCommands,
+    size_px: f32,
+    kind: EntityInspectKind,
+    accent: Color,
+) {
+    let s = size_px.max(20.0);
+    let (body_col, eye_col, badge_bg, is_boss) = match kind {
+        EntityInspectKind::Mob(m) => match m {
+            MobKind::Ladybug => (Color::srgb_u8(0xDC, 0x26, 0x26), Color::srgb_u8(0x1E, 0x29, 0x3B), UiPalette::CARD_DANGER, false),
+            MobKind::RhinoBeetle => (Color::srgb_u8(0x25, 0x63, 0xEB), Color::srgb_u8(0xFE, 0xF0, 0x8A), UiPalette::CARD_INFO, false),
+            MobKind::Spider => (Color::srgb_u8(0x1E, 0x29, 0x3B), THEME.characters.mob_eye_dark, UiPalette::PANEL_SUBTLE, false),
+            MobKind::Scorpion => (Color::srgb_u8(0x6D, 0x28, 0xD9), THEME.characters.mob_scorpion_stinger, UiPalette::CARD_MYTHIC, false),
+            MobKind::Werewolf => (Color::srgb_u8(0x64, 0x74, 0x8B), THEME.characters.mob_eye_dark, UiPalette::PANEL_SUBTLE, false),
+            MobKind::Mantis => (Color::srgb_u8(0x16, 0xA3, 0x4A), Color::srgb_u8(0xFE, 0xF0, 0x8A), UiPalette::CARD_SUCCESS, false),
+            MobKind::Ant => (Color::srgb_u8(0xEA, 0x58, 0x0C), THEME.characters.mob_eye_light, UiPalette::CARD_GOLD, false),
+            MobKind::CaveMonster => (Color::srgb_u8(0x02, 0x84, 0xC7), THEME.characters.crystal_cyan, UiPalette::CARD_INFO, false),
+            MobKind::MiniCrab => (Color::srgb_u8(0xF9, 0x73, 0x16), Color::WHITE, UiPalette::CARD_GOLD, false),
+        },
+        EntityInspectKind::Boss(b) => match b {
+            BossKind::KingBeetle => (Color::srgb_u8(0x1D, 0x4E, 0xD8), THEME.characters.king_beetle_gold, UiPalette::CARD_INFO, true),
+            BossKind::StumpSnail => (THEME.characters.snail_shell, THEME.characters.snail_shell_spiral, UiPalette::CARD_SUCCESS, true),
+            BossKind::MondoChick => (Color::srgb_u8(0xFA, 0xCC, 0x15), THEME.characters.chick_beak, UiPalette::CARD_GOLD, true),
+            BossKind::CoconutCrab => (THEME.characters.coconut_shell, THEME.characters.mob_eye_dark, UiPalette::CARD_DANGER, true),
+            BossKind::TunnelGolem => (THEME.characters.tunnel_arch, THEME.characters.crystal_cyan, UiPalette::CARD_INFO, true),
+        },
+    };
+
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
+                border: UiRect::all(Val::Px(if is_boss { 2.0 } else { 1.5 })),
+                border_radius: BorderRadius::all(Val::Px(s * 0.28)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(badge_bg),
+            BorderColor::all(accent),
+        ))
+        .with_children(|box_n| {
+            // Корона или рожки сверху для боссов / жуков
+            if is_boss {
+                box_n.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(s * 0.08),
+                        width: Val::Px(s * 0.48),
+                        height: Val::Px((s * 0.16).max(3.5)),
+                        border_radius: BorderRadius::all(Val::Px(2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(THEME.ui.gold),
+                ));
+            }
+            // Голова / панцирь существа
+            box_n
+                .spawn((
+                    Node {
+                        width: Val::Px(s * 0.64),
+                        height: Val::Px(s * 0.56),
+                        margin: UiRect::top(Val::Px(if is_boss { s * 0.12 } else { 0.0 })),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(s * 0.26)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceAround,
+                        padding: UiRect::axes(Val::Px(2.0), Val::Px(0.0)),
+                        ..default()
+                    },
+                    BackgroundColor(body_col),
+                    BorderColor::all(UiPalette::PANEL_HEADER),
+                ))
+                .with_children(|head| {
+                    for _ in 0..2 {
+                        head.spawn((
+                            Node {
+                                width: Val::Px((s * 0.14).max(3.0)),
+                                height: Val::Px((s * 0.14).max(3.0)),
+                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(eye_col),
+                        ));
+                    }
+                });
+        });
 }
 
 #[cfg(test)]
