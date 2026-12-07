@@ -1,4 +1,4 @@
-//! Вкладка «Магазин»: подвкладки (Gear, Equipment, Boosts).
+//! Вкладка «Магазин»: подвкладки (Gear, Equipment, Boosts) в светлом стиле BSS.
 
 use bevy::prelude::*;
 use roymed_core::catalog::GameCatalog;
@@ -22,8 +22,8 @@ use crate::i18n::{branch_tag_label, format_num_ui};
 use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
-    now_epoch_ms, pollen_color_ui, spawn_action_button, spawn_badge, spawn_gear_icon,
-    spawn_label, spawn_resource_pip_icon, BtnVariant, GearIconKind, UiPalette,
+    bss_readable_accent, now_epoch_ms, pollen_color_ui, spawn_action_button, spawn_bss_pill,
+    spawn_gear_icon, spawn_label, spawn_resource_pip_icon, BtnVariant, GearIconKind, UiPalette,
 };
 use super::{ShopSubtab, UiAction, UiState};
 
@@ -37,28 +37,27 @@ pub fn spawn_shop_tab(
     let lang = save.resolved_language();
     let d = THEME.ui_design;
 
-    // 3 подвкладки магазина (Робо-терминал перенесён на станцию в мире)
     parent
         .spawn(Node {
             width: Val::Percent(100.0),
             flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(d.space_2),
-            row_gap: Val::Px(d.space_2),
+            column_gap: Val::Px(6.0),
+            row_gap: Val::Px(6.0),
             ..default()
         })
         .with_children(|tabs| {
             let defs: &[(ShopSubtab, &str)] = &[
                 (
                     ShopSubtab::Gear,
-                    pick(lang, "[*] Инструменты и Рюкзаки", "[*] Tools & Packs"),
+                    pick(lang, "Инструменты и Рюкзаки", "Tools & Packs"),
                 ),
                 (
                     ShopSubtab::Equipment,
-                    pick(lang, "[+] Броня и Сеты", "[+] Armor & Sets"),
+                    pick(lang, "Броня и Сеты", "Armor & Sets"),
                 ),
                 (
                     ShopSubtab::Boosts,
-                    pick(lang, "[$] Билеты и Бусты", "[$] Tickets & Boosts"),
+                    pick(lang, "Билеты и Бусты", "Tickets & Boosts"),
                 ),
             ];
             for &(sub, title) in defs {
@@ -67,13 +66,13 @@ pub fn spawn_shop_tab(
                     UiAction::SetShopSubtab(sub),
                     title,
                     if ui.shop_subtab == sub {
-                        BtnVariant::Buy
+                        BtnVariant::BssBuyGold
                     } else {
-                        BtnVariant::Ghost
+                        BtnVariant::BssLight
                     },
-                    d.font_sm,
-                    12.0,
-                    7.0,
+                    11.5,
+                    10.0,
+                    6.0,
                 );
             }
         });
@@ -95,18 +94,18 @@ fn shop_section(
         .spawn((
             Node {
                 width: Val::Percent(100.0),
-                padding: UiRect::all(Val::Px(d.space_3)),
+                padding: UiRect::all(Val::Px(d.space_2)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(d.space_2),
-                border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(d.radius_md)),
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|card| {
-            spawn_label(card, title, d.font_subtitle, UiPalette::ACCENT_GOLD);
+            spawn_label(card, title, d.font_subtitle, UiPalette::BSS_TEXT_DARK);
             build(card);
         });
 }
@@ -139,36 +138,39 @@ fn shop_item_row(
     lang: AppLanguage,
 ) {
     let d = THEME.ui_design;
+    let title_col = bss_readable_accent(name_color);
     parent
         .spawn((
             Node {
                 width: Val::Percent(100.0),
-                padding: UiRect::all(Val::Px(d.space_2)),
+                padding: UiRect::all(Val::Px(7.0)),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
                 flex_wrap: FlexWrap::Wrap,
-                row_gap: Val::Px(d.space_2),
-                column_gap: Val::Px(d.space_2),
+                row_gap: Val::Px(6.0),
+                column_gap: Val::Px(8.0),
                 border: UiRect::all(Val::Px(1.5)),
-                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                border_radius: BorderRadius::all(Val::Px(7.0)),
                 ..default()
             },
             BackgroundColor(if equipped {
-                UiPalette::CARD_SUCCESS
+                UiPalette::BSS_CARD_ACTIVE
             } else {
-                UiPalette::PANEL_SUBTLE
+                UiPalette::BSS_CARD_SUBTLE
             }),
             BorderColor::all(if equipped {
-                UiPalette::BORDER_GREEN
+                UiPalette::BSS_TIER_GRANDMASTER
             } else {
-                UiPalette::BORDER_WOOD
+                UiPalette::BSS_CARD_BORDER
             }),
         ))
         .with_children(|row| {
             row.spawn(Node {
-                column_gap: Val::Px(d.space_2),
+                column_gap: Val::Px(8.0),
                 align_items: AlignItems::Center,
-                max_width: Val::Px(490.0),
+                flex_grow: 1.0,
+                flex_shrink: 1.0,
+                min_width: Val::Px(0.0),
                 ..default()
             })
             .with_children(|left| {
@@ -180,7 +182,7 @@ fn shop_item_row(
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
                         border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
                         ..default()
                     },
                     BackgroundColor(UiPalette::PANEL_HEADER),
@@ -191,23 +193,23 @@ fn shop_item_row(
                 });
                 left.spawn(Node {
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(d.space_1),
+                    row_gap: Val::Px(2.0),
                     flex_shrink: 1.0,
+                    min_width: Val::Px(0.0),
                     ..default()
                 })
                 .with_children(|info| {
-                    spawn_label(info, name, d.font_body, name_color);
-                    spawn_label(info, desc, d.font_xs, UiPalette::TEXT_MUTED);
+                    spawn_label(info, name, 13.0, title_col);
+                    spawn_label(info, desc, d.font_xs, UiPalette::BSS_TEXT_MUTED);
                 });
             });
             if equipped {
-                spawn_badge(
+                spawn_bss_pill(
                     row,
                     pick(lang, "НАДЕТО", "EQUIPPED"),
-                    UiPalette::CARD_SUCCESS,
-                    UiPalette::BORDER_GREEN,
-                    UiPalette::ACCENT_GREEN,
-                    d.font_xs,
+                    UiPalette::BSS_TIER_GRANDMASTER,
+                    UiPalette::BSS_BAR_TEXT,
+                    10.5,
                 );
             } else if owned {
                 spawn_action_button(
@@ -215,9 +217,9 @@ fn shop_item_row(
                     action,
                     pick(lang, "Надеть", "Equip"),
                     BtnVariant::Info,
-                    d.font_sm,
-                    12.0,
-                    6.0,
+                    11.5,
+                    10.0,
+                    5.0,
                 );
             } else {
                 spawn_action_button(
@@ -225,13 +227,13 @@ fn shop_item_row(
                     action,
                     cost_label,
                     if can_buy {
-                        BtnVariant::Buy
+                        BtnVariant::BssBuyGold
                     } else {
                         BtnVariant::Disabled
                     },
-                    d.font_sm,
-                    12.0,
-                    6.0,
+                    11.5,
+                    10.0,
+                    5.0,
                 );
             }
         });
@@ -270,48 +272,52 @@ fn spawn_gear_subtab(
                 let b_mult = p_stats.blue_mult * b_bonus;
                 let r_mult = p_stats.red_mult * r_bonus;
                 let tool_col = parse_theme_color_or(&tool.color, UiPalette::ACCENT_GOLD);
+                let title_col = bss_readable_accent(tool_col);
 
                 let d = THEME.ui_design;
                 sec.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(d.space_2)),
+                        padding: UiRect::all(Val::Px(7.0)),
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
                         flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(d.space_2),
+                        row_gap: Val::Px(6.0),
+                        column_gap: Val::Px(8.0),
                         border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                        border_radius: BorderRadius::all(Val::Px(7.0)),
                         ..default()
                     },
                     BackgroundColor(if equipped {
-                        UiPalette::CARD_SUCCESS
+                        UiPalette::BSS_CARD_ACTIVE
                     } else {
-                        UiPalette::PANEL_SUBTLE
+                        UiPalette::BSS_CARD_SUBTLE
                     }),
                     BorderColor::all(if equipped {
-                        UiPalette::BORDER_GREEN
+                        UiPalette::BSS_TIER_GRANDMASTER
                     } else {
-                        UiPalette::BORDER_WOOD
+                        UiPalette::BSS_CARD_BORDER
                     }),
                 ))
                 .with_children(|row| {
                     row.spawn(Node {
-                        column_gap: Val::Px(d.space_2),
+                        column_gap: Val::Px(8.0),
                         align_items: AlignItems::Center,
-                        max_width: Val::Px(510.0),
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
                         ..default()
                     })
                     .with_children(|left| {
                         left.spawn((
                             Node {
-                                width: Val::Px(40.0),
-                                height: Val::Px(40.0),
+                                width: Val::Px(38.0),
+                                height: Val::Px(38.0),
                                 flex_shrink: 0.0,
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
                                 border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                                border_radius: BorderRadius::all(Val::Px(6.0)),
                                 ..default()
                             },
                             BackgroundColor(UiPalette::PANEL_HEADER),
@@ -320,7 +326,7 @@ fn spawn_gear_subtab(
                         .with_children(|icon_frame| {
                             spawn_gear_icon(
                                 icon_frame,
-                                28.0,
+                                26.0,
                                 GearIconKind::Tool,
                                 tool_col,
                                 UiPalette::ACCENT_GOLD,
@@ -328,91 +334,89 @@ fn spawn_gear_subtab(
                         });
                         left.spawn(Node {
                             flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(d.space_1),
+                            row_gap: Val::Px(2.0),
                             flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
                             ..default()
                         })
                         .with_children(|info| {
-                            spawn_label(info, tool_name(catalog, tool.id, lang), d.font_body, tool_col);
-                        let stats_line = match lang {
-                            AppLanguage::Ru => format!(
-                                "Пыльца/слой: ~{} (Сила {}) | Слои: {} | Взмах: {:.2}/с ({:.2}с) | {}",
-                                format_num_ui(per_layer_pollen, lang),
-                                format_num_ui(tool.power, lang),
-                                layers,
-                                swing_hz,
-                                tool.cooldown,
-                                tool_shape_label(catalog, tool.id, lang),
-                            ),
-                            AppLanguage::En => format!(
-                                "Pollen/Layer: ~{} (Pwr {}) | Layers: {} | Swing: {:.2}/s ({:.2}s) | {}",
-                                format_num_ui(per_layer_pollen, lang),
-                                format_num_ui(tool.power, lang),
-                                layers,
-                                swing_hz,
-                                tool.cooldown,
-                                tool_shape_label(catalog, tool.id, lang),
-                            ),
-                        };
-                        spawn_label(info, stats_line, d.font_xs, UiPalette::TEXT);
+                            spawn_label(info, tool_name(catalog, tool.id, lang), 13.0, title_col);
+                            let stats_line = match lang {
+                                AppLanguage::Ru => format!(
+                                    "Пыльца/слой: ~{} (Сила {}) | Слои: {} | {:.2}/с | {}",
+                                    format_num_ui(per_layer_pollen, lang),
+                                    format_num_ui(tool.power, lang),
+                                    layers,
+                                    swing_hz,
+                                    tool_shape_label(catalog, tool.id, lang),
+                                ),
+                                AppLanguage::En => format!(
+                                    "Pollen/Layer: ~{} (Pwr {}) | Layers: {} | {:.2}/s | {}",
+                                    format_num_ui(per_layer_pollen, lang),
+                                    format_num_ui(tool.power, lang),
+                                    layers,
+                                    swing_hz,
+                                    tool_shape_label(catalog, tool.id, lang),
+                                ),
+                            };
+                            spawn_label(info, stats_line, d.font_xs, UiPalette::BSS_TEXT_DARK);
 
-                        info.spawn(Node {
-                            flex_wrap: FlexWrap::Wrap,
-                            column_gap: Val::Px(d.space_2),
-                            row_gap: Val::Px(d.space_1),
-                            ..default()
-                        })
-                        .with_children(|mults| {
-                            spawn_label(
-                                mults,
-                                format!(
-                                    "{} x{:.2}",
-                                    pollen_color_label(catalog, PollenColor::White, lang),
-                                    w_mult
-                                ),
-                                d.font_xs,
-                                pollen_color_ui(PollenColor::White),
-                            );
-                            spawn_label(
-                                mults,
-                                format!(
-                                    "{} x{:.2}",
-                                    pollen_color_label(catalog, PollenColor::Blue, lang),
-                                    b_mult
-                                ),
-                                d.font_xs,
-                                pollen_color_ui(PollenColor::Blue),
-                            );
-                            spawn_label(
-                                mults,
-                                format!(
-                                    "{} x{:.2}",
-                                    pollen_color_label(catalog, PollenColor::Red, lang),
-                                    r_mult
-                                ),
-                                d.font_xs,
-                                pollen_color_ui(PollenColor::Red),
-                            );
-                        });
+                            info.spawn(Node {
+                                flex_wrap: FlexWrap::Wrap,
+                                column_gap: Val::Px(6.0),
+                                row_gap: Val::Px(2.0),
+                                ..default()
+                            })
+                            .with_children(|mults| {
+                                spawn_label(
+                                    mults,
+                                    format!(
+                                        "{} x{:.2}",
+                                        pollen_color_label(catalog, PollenColor::White, lang),
+                                        w_mult
+                                    ),
+                                    d.font_xs,
+                                    UiPalette::BSS_TEXT_MUTED,
+                                );
+                                spawn_label(
+                                    mults,
+                                    format!(
+                                        "{} x{:.2}",
+                                        pollen_color_label(catalog, PollenColor::Blue, lang),
+                                        b_mult
+                                    ),
+                                    d.font_xs,
+                                    bss_readable_accent(pollen_color_ui(PollenColor::Blue)),
+                                );
+                                spawn_label(
+                                    mults,
+                                    format!(
+                                        "{} x{:.2}",
+                                        pollen_color_label(catalog, PollenColor::Red, lang),
+                                        r_mult
+                                    ),
+                                    d.font_xs,
+                                    bss_readable_accent(pollen_color_ui(PollenColor::Red)),
+                                );
+                            });
 
-                        if let Some(p) = tool_passive_desc(catalog, tool.id, lang) {
-                            spawn_label(
-                                info,
-                                format!("{}: {p}", pick(lang, "Пассивно", "Passive")),
-                                d.font_xs,
-                                UiPalette::ACCENT_GOLD,
-                            );
-                        }
+                            if let Some(p) = tool_passive_desc(catalog, tool.id, lang) {
+                                spawn_label(
+                                    info,
+                                    format!("{}: {p}", pick(lang, "Пассивно", "Passive")),
+                                    d.font_xs,
+                                    bss_readable_accent(UiPalette::ACCENT_GOLD),
+                                );
+                            }
                         });
                     });
                     if equipped {
-                        spawn_badge(
+                        spawn_bss_pill(
                             row,
                             pick(lang, "НАДЕТО", "EQUIPPED"),
-                            UiPalette::CARD_SUCCESS,
-                            UiPalette::BORDER_GREEN,
-                            UiPalette::ACCENT_GREEN,
-                            d.font_xs,
+                            UiPalette::BSS_TIER_GRANDMASTER,
+                            UiPalette::BSS_BAR_TEXT,
+                            10.5,
                         );
                     } else if owned {
                         spawn_action_button(
@@ -420,9 +424,9 @@ fn spawn_gear_subtab(
                             UiAction::BuyOrEquipTool(tool.id),
                             pick(lang, "Надеть", "Equip"),
                             BtnVariant::Info,
-                            d.font_sm,
-                            12.0,
-                            6.0,
+                            11.5,
+                            10.0,
+                            5.0,
                         );
                     } else {
                         spawn_action_button(
@@ -430,13 +434,13 @@ fn spawn_gear_subtab(
                             UiAction::BuyOrEquipTool(tool.id),
                             format_buy_honey(tool.cost, lang),
                             if save.honey >= tool.cost {
-                                BtnVariant::Buy
+                                BtnVariant::BssBuyGold
                             } else {
                                 BtnVariant::Disabled
                             },
-                            d.font_sm,
-                            12.0,
-                            6.0,
+                            11.5,
+                            10.0,
+                            5.0,
                         );
                     }
                 });
@@ -496,7 +500,7 @@ fn spawn_gear_subtab(
                         sprinkler_description(catalog, sp.id, lang)
                     ),
                     AppLanguage::En => format!(
-                        "Max: {} | Power: {}/s | Radius: {:.0} | Preserve Layer: {:.0}% | {}",
+                        "Max: {} | Power: {}/s | Radius: {:.0} | Preserve: {:.0}% | {}",
                         sp.max_placed,
                         format_num_ui(sp.power_per_sec, lang),
                         sp.radius,
@@ -542,8 +546,11 @@ fn spawn_equipment_subtab(
                             equipment_set_name(catalog, set.id, lang),
                             equipment_set_description(catalog, set.id, lang)
                         ),
-                        12.0,
-                        parse_theme_color_or(&set.color, UiPalette::ACCENT_GREEN),
+                        11.5,
+                        bss_readable_accent(parse_theme_color_or(
+                            &set.color,
+                            UiPalette::ACCENT_GREEN,
+                        )),
                     );
                 }
             },
@@ -636,7 +643,7 @@ fn spawn_equipment_subtab(
 
     shop_section(
         parent,
-        pick(lang, "Левые наплечники (Левый слот)", "Left Shoulder Guards (Left Slot)"),
+        pick(lang, "Левые наплечники (Левый слот)", "Left Shoulder Guards"),
         |sec| {
             for item in catalog
                 .equipment
@@ -668,7 +675,7 @@ fn spawn_equipment_subtab(
 
     shop_section(
         parent,
-        pick(lang, "Правые наплечники (Правый слот)", "Right Shoulder Guards (Right Slot)"),
+        pick(lang, "Правые наплечники (Правый слот)", "Right Shoulder Guards"),
         |sec| {
             for item in catalog
                 .equipment
@@ -710,8 +717,8 @@ fn spawn_boosts_subtab(
         parent,
         pick(
             lang,
-            "Расходники за билеты (Фрукты полей и Жала)",
-            "Ticket Consumables (Field Fruits & Stingers)",
+            "Расходники за билеты (Фрукты и Жала)",
+            "Ticket Consumables (Fruits & Stingers)",
         ),
         |sec| {
             for def in &catalog.equipment.hotbar_items {
@@ -735,17 +742,18 @@ fn spawn_boosts_subtab(
                 sec.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(d.space_2)),
+                        padding: UiRect::all(Val::Px(7.0)),
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
                         flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(d.space_2),
+                        row_gap: Val::Px(6.0),
+                        column_gap: Val::Px(8.0),
                         border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                        border_radius: BorderRadius::all(Val::Px(7.0)),
                         ..default()
                     },
-                    BackgroundColor(UiPalette::PANEL_SUBTLE),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
+                    BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                    BorderColor::all(UiPalette::BSS_CARD_BORDER),
                 ))
                 .with_children(|row| {
                     let iid = ItemId::from(cid);
@@ -756,9 +764,11 @@ fn spawn_boosts_subtab(
                         .map(|u| parse_theme_color_or(&u.color, UiPalette::ACCENT_GOLD))
                         .unwrap_or(UiPalette::ACCENT_GOLD);
                     row.spawn(Node {
-                        column_gap: Val::Px(d.space_2),
+                        column_gap: Val::Px(8.0),
                         align_items: AlignItems::Center,
-                        max_width: Val::Px(460.0),
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
                         ..default()
                     })
                     .with_children(|left| {
@@ -770,7 +780,7 @@ fn spawn_boosts_subtab(
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
                                 border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                                border_radius: BorderRadius::all(Val::Px(6.0)),
                                 ..default()
                             },
                             BackgroundColor(UiPalette::PANEL_HEADER),
@@ -779,20 +789,34 @@ fn spawn_boosts_subtab(
                         .with_children(|icon_frame| {
                             spawn_resource_pip_icon(icon_frame, 22.0, iid, item_col);
                         });
-                        spawn_label(
-                            left,
-                            format!(
-                                "{} ({}: {owned}) — {}",
-                                hotbar_item_name(catalog, def.id, lang),
-                                pick(lang, "В наличии", "Owned"),
-                                hotbar_item_description(catalog, def.id, lang)
-                            ),
-                            d.font_sm,
-                            UiPalette::TEXT,
-                        );
+                        left.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
+                            row_gap: Val::Px(2.0),
+                            ..default()
+                        })
+                        .with_children(|info| {
+                            spawn_label(
+                                info,
+                                format!(
+                                    "{} ({}: {owned})",
+                                    hotbar_item_name(catalog, def.id, lang),
+                                    pick(lang, "Есть", "Owned"),
+                                ),
+                                12.5,
+                                UiPalette::BSS_TEXT_DARK,
+                            );
+                            spawn_label(
+                                info,
+                                hotbar_item_description(catalog, def.id, lang),
+                                d.font_xs,
+                                UiPalette::BSS_TEXT_MUTED,
+                            );
+                        });
                     });
                     row.spawn(Node {
-                        column_gap: Val::Px(d.space_2),
+                        column_gap: Val::Px(5.0),
                         ..default()
                     })
                     .with_children(|btns| {
@@ -802,13 +826,13 @@ fn spawn_boosts_subtab(
                             UiAction::BuyTicketConsumable(cid, 1),
                             format!("x1 ({} {t_unit})", format_num_ui(cost, lang)),
                             if save.tickets >= cost {
-                                BtnVariant::Buy
+                                BtnVariant::BssBuyGold
                             } else {
                                 BtnVariant::Disabled
                             },
-                            d.font_sm,
-                            10.0,
-                            6.0,
+                            11.0,
+                            9.0,
+                            5.0,
                         );
                         spawn_action_button(
                             btns,
@@ -819,9 +843,9 @@ fn spawn_boosts_subtab(
                             } else {
                                 BtnVariant::Disabled
                             },
-                            d.font_sm,
-                            10.0,
-                            6.0,
+                            11.0,
+                            9.0,
+                            5.0,
                         );
                     });
                 });
@@ -850,24 +874,28 @@ fn spawn_boosts_subtab(
                 sec.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(d.space_2)),
+                        padding: UiRect::all(Val::Px(7.0)),
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
                         flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(d.space_2),
+                        row_gap: Val::Px(6.0),
+                        column_gap: Val::Px(8.0),
                         border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                        border_radius: BorderRadius::all(Val::Px(7.0)),
                         ..default()
                     },
-                    BackgroundColor(UiPalette::PANEL_SUBTLE),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
+                    BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                    BorderColor::all(UiPalette::BSS_CARD_BORDER),
                 ))
                 .with_children(|row| {
                     let item_col = parse_theme_color_or(&item.color, UiPalette::ACCENT_GOLD);
+                    let title_col = bss_readable_accent(item_col);
                     row.spawn(Node {
-                        column_gap: Val::Px(d.space_2),
+                        column_gap: Val::Px(8.0),
                         align_items: AlignItems::Center,
-                        max_width: Val::Px(480.0),
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
                         ..default()
                     })
                     .with_children(|left| {
@@ -879,7 +907,7 @@ fn spawn_boosts_subtab(
                                 align_items: AlignItems::Center,
                                 justify_content: JustifyContent::Center,
                                 border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
+                                border_radius: BorderRadius::all(Val::Px(6.0)),
                                 ..default()
                             },
                             BackgroundColor(UiPalette::PANEL_HEADER),
@@ -890,8 +918,9 @@ fn spawn_boosts_subtab(
                         });
                         left.spawn(Node {
                             flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(d.space_1),
+                            row_gap: Val::Px(2.0),
                             flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
                             ..default()
                         })
                         .with_children(|info| {
@@ -900,16 +929,16 @@ fn spawn_boosts_subtab(
                                 format!(
                                     "{} ({}: {owned})",
                                     item_name(catalog, item.id, lang),
-                                    pick(lang, "В наличии", "Owned")
+                                    pick(lang, "Есть", "Owned")
                                 ),
-                                d.font_body,
-                                item_col,
+                                12.5,
+                                title_col,
                             );
                             spawn_label(
                                 info,
                                 special_shop_item_description(catalog, item.id, lang),
                                 d.font_xs,
-                                UiPalette::TEXT_MUTED,
+                                UiPalette::BSS_TEXT_MUTED,
                             );
                         });
                     });
@@ -918,13 +947,13 @@ fn spawn_boosts_subtab(
                         UiAction::BuySpecialShopItem(item.id),
                         price_txt,
                         if can_buy {
-                            BtnVariant::Buy
+                            BtnVariant::BssBuyGold
                         } else {
                             BtnVariant::Disabled
                         },
-                        d.font_sm,
-                        12.0,
-                        6.0,
+                        11.5,
+                        10.0,
+                        5.0,
                     );
                 });
             }

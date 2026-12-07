@@ -61,6 +61,23 @@ pub struct PendingRenderEvents {
     pub backpack_pulse: f64,
 }
 
+#[derive(Resource, Clone, Copy, Debug)]
+pub struct RobloxControlsState {
+    pub shift_lock: bool,
+    pub auto_swing: bool,
+    pub hero_yaw: f32,
+}
+
+impl Default for RobloxControlsState {
+    fn default() -> Self {
+        Self {
+            shift_lock: false,
+            auto_swing: false,
+            hero_yaw: std::f32::consts::PI,
+        }
+    }
+}
+
 #[derive(Component)]
 struct MainCameraRig;
 
@@ -167,6 +184,7 @@ pub fn run() -> CoreResult<()> {
         ))
         .insert_resource(sound_state)
         .init_resource::<GraphicsSettings>()
+        .init_resource::<RobloxControlsState>()
         .insert_resource(ui_state)
         .insert_resource(ClearColor(THEME.atmosphere.sky_horizon))
         .insert_resource(GlobalAmbientLight {
@@ -310,11 +328,20 @@ fn toggle_tab_shortcut(ui: &mut UiState, sim: &mut SimEngineResource, tab: Works
 }
 
 fn keyboard_input_system(
+    windows: Query<&Window, With<PrimaryWindow>>,
     keys: Res<ButtonInput<KeyCode>>,
     mut sim: ResMut<SimEngineResource>,
     mut ui: ResMut<UiState>,
+    mut roblox_ctrl: ResMut<RobloxControlsState>,
     mut sound_state: ResMut<SoundEngineState>,
 ) {
+    if let Ok(win) = windows.single() {
+        if !win.focused {
+            sim.engine.clear_inputs();
+            return;
+        }
+    }
+
     let phase = sim.engine.world().phase;
 
     // Отключение звука (M) работает в любом активном режиме
@@ -382,11 +409,15 @@ fn keyboard_input_system(
         return;
     }
 
+    if ui.is_blocking_world(phase) {
+        sim.engine.clear_inputs();
+    }
+
     if phase != GamePhase::Playing || ui.is_modal_open() {
         return;
     }
 
-    // Горячие клавиши 5 вкладок мастерской
+    // Горячие клавиши вкладок мастерской
     if keys.just_pressed(KeyCode::KeyH) {
         toggle_tab_shortcut(&mut ui, &mut sim, WorkshopTab::Swarm);
         return;
@@ -413,6 +444,7 @@ fn keyboard_input_system(
     }
 
     if ui.active_tab.is_some() {
+        sim.engine.clear_inputs();
         if ui.treat_input_active {
             const DIGIT_KEYS: &[(KeyCode, u64)] = &[
                 (KeyCode::Digit0, 0),
@@ -470,6 +502,43 @@ fn keyboard_input_system(
         return;
     }
 
+    // Управление камерой Roblox PC: Shift Lock, < / >, PageUp / PageDown, - / =, V
+    if keys.just_pressed(KeyCode::ShiftLeft) || keys.just_pressed(KeyCode::ShiftRight) {
+        roblox_ctrl.shift_lock = !roblox_ctrl.shift_lock;
+        ui.dirty = true;
+    }
+    if keys.just_pressed(KeyCode::KeyT) {
+        roblox_ctrl.auto_swing = !roblox_ctrl.auto_swing;
+        ui.dirty = true;
+    }
+    if keys.just_pressed(KeyCode::Comma) {
+        sim.engine.orbit_camera(-std::f64::consts::FRAC_PI_4, 0.0);
+    }
+    if keys.just_pressed(KeyCode::Period) {
+        sim.engine.orbit_camera(std::f64::consts::FRAC_PI_4, 0.0);
+    }
+    if keys.pressed(KeyCode::PageUp) {
+        sim.engine.orbit_camera(0.0, 0.045);
+    }
+    if keys.pressed(KeyCode::PageDown) {
+        sim.engine.orbit_camera(0.0, -0.045);
+    }
+    if keys.just_pressed(KeyCode::Minus) || keys.just_pressed(KeyCode::NumpadSubtract) {
+        sim.engine.adjust_zoom(-0.15);
+    }
+    if keys.just_pressed(KeyCode::Equal) || keys.just_pressed(KeyCode::NumpadAdd) {
+        sim.engine.adjust_zoom(0.15);
+    }
+    if keys.just_pressed(KeyCode::KeyV) {
+        let cur = sim.engine.world().camera_yaw;
+        let target = (roblox_ctrl.hero_yaw as f64) - std::f64::consts::PI;
+        let mut diff = (target - cur).rem_euclid(std::f64::consts::TAU);
+        if diff > std::f64::consts::PI {
+            diff -= std::f64::consts::TAU;
+        }
+        sim.engine.orbit_camera(diff, 0.0);
+    }
+
     const MOVE_KEYS: &[(KeyCode, &str)] = &[
         (KeyCode::KeyW, "KeyW"),
         (KeyCode::KeyA, "KeyA"),
@@ -489,10 +558,10 @@ fn keyboard_input_system(
         }
     }
 
-    if keys.just_pressed(KeyCode::Space) {
+    if keys.pressed(KeyCode::Space) {
         sim.engine.trigger_player_jump();
     }
-    if keys.just_pressed(KeyCode::KeyQ) {
+    if keys.pressed(KeyCode::KeyQ) || roblox_ctrl.auto_swing {
         sim.engine.trigger_net_swing();
     }
     if keys.just_pressed(KeyCode::KeyE) || keys.just_pressed(KeyCode::KeyF) {
@@ -542,6 +611,7 @@ fn pointer_input_system(
     cameras: Query<(&Camera, &GlobalTransform), With<MainCameraRig>>,
     ui_buttons: Query<(&Hovered, Has<Pressed>), With<UiButton>>,
     hotspots: Res<EntityHotspotRegistry>,
+    roblox_ctrl: Res<RobloxControlsState>,
     mut ui: ResMut<UiState>,
     mut sim: ResMut<SimEngineResource>,
 ) {
@@ -549,12 +619,25 @@ fn pointer_input_system(
         sim.engine.handle_pointer_up();
     }
 
-    let phase = sim.engine.world().phase;
-    if ui.is_blocking_world(phase) {
+    let Ok(window) = windows.single() else {
+        return;
+    };
+    if !window.focused {
+        sim.engine.clear_inputs();
         return;
     }
 
-    if mouse.pressed(MouseButton::Right) && mouse_motion.delta.length_squared() > 1e-6 {
+    let phase = sim.engine.world().phase;
+    if ui.is_blocking_world(phase) {
+        sim.engine.clear_inputs();
+        return;
+    }
+
+    if (mouse.pressed(MouseButton::Right)
+        || mouse.pressed(MouseButton::Middle)
+        || roblox_ctrl.shift_lock)
+        && mouse_motion.delta.length_squared() > 1e-6
+    {
         sim.engine.orbit_camera(
             -(mouse_motion.delta.x as f64) * 0.0065,
             (mouse_motion.delta.y as f64) * 0.0055,
@@ -568,9 +651,6 @@ fn pointer_input_system(
         return;
     }
 
-    let Ok(window) = windows.single() else {
-        return;
-    };
     let Ok((camera, cam_tf)) = cameras.single() else {
         return;
     };
@@ -628,6 +708,8 @@ fn pointer_input_system(
                         ui.dirty = true;
                     }
                     sim.engine.handle_pointer_down_world(sx, sy);
+                } else if is_down && ui.inspect_entity.is_none() {
+                    sim.engine.trigger_net_swing();
                 }
             }
         }
@@ -676,19 +758,23 @@ fn step_simulation_system(
                 ui.dirty = true;
             }
             SimEvent::OpenBlender => {
+                sim.engine.clear_inputs();
                 ui.blender_open = true;
                 ui.dirty = true;
             }
             SimEvent::OpenRoboTerminal => {
+                sim.engine.clear_inputs();
                 ui.robo_terminal_open = true;
                 ui.dirty = true;
             }
             SimEvent::SelectHiveBee { bee_uid } => {
+                sim.engine.clear_inputs();
                 ui.selected_bee_uid = Some(bee_uid);
                 ui.active_tab = Some(WorkshopTab::Swarm);
                 ui.dirty = true;
             }
             SimEvent::BossAmuletDrop(offer) => {
+                sim.engine.clear_inputs();
                 ui.boss_amulet_offer = Some(offer);
                 ui.dirty = true;
             }

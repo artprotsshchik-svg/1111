@@ -14,7 +14,7 @@ use std::collections::HashMap;
 
 use bevy::prelude::*;
 use roymed_core::catalog::GameCatalog;
-use roymed_core::logic::{get_nearest_field, is_blender_ready, is_field_gate_open};
+use roymed_core::logic::{is_blender_ready, is_field_gate_open};
 use roymed_core::random::hash2d;
 use roymed_core::types::{
     BossSpawnMode, DominantColor, FieldDef, FieldId, FieldLandmark, GameSaveState, GateSide,
@@ -138,6 +138,72 @@ fn ground_patch_weight(gx: i32, gy: i32) -> f32 {
     smooth01((n - 0.30) / 0.40) as f32
 }
 
+/// Плавно смешивает цвета травы соседних биомов без резких границ и с мягким органическим шумом.
+fn sample_blended_ground_color(catalog: &GameCatalog, wx: f64, wy: f64, gx: i32, gy: i32) -> Color {
+    if catalog.world.fields.is_empty() {
+        return THEME.world.backdrop_bg;
+    }
+    let blend_r = THEME.world.biome_blend_radius_sim.max(120.0);
+    let noise_amp = blend_r * THEME.world.biome_blend_noise_amp;
+    let warp_x = (value_noise(wx / 420.0, wy / 420.0) - 0.5) * noise_amp;
+    let warp_y = (value_noise(wx / 420.0 + 31.7, wy / 420.0 - 19.3) - 0.5) * noise_amp;
+    let px = wx + warp_x;
+    let py = wy + warp_y;
+
+    let mut min_dist = f64::INFINITY;
+    let mut dists = Vec::with_capacity(catalog.world.fields.len());
+    for f in &catalog.world.fields {
+        let dx = ((px - f.cx).abs() - f.half_w).max(0.0);
+        let dy = ((py - f.cy).abs() - f.half_h).max(0.0);
+        let d = dx.hypot(dy);
+        if d < min_dist {
+            min_dist = d;
+        }
+        dists.push((f.id, d));
+    }
+
+    let sigma = (blend_r * 0.42).max(60.0);
+    let mut sum_w = 0.0_f64;
+    let mut acc_base = [0.0_f64; 3];
+    let mut acc_patch = [0.0_f64; 3];
+    for (fid, d) in dists {
+        let u = (d - min_dist) / sigma;
+        let w = (-u * u).exp();
+        if w < 1e-4 {
+            continue;
+        }
+        let (c_a, c_b) = field_lawn_palette(fid);
+        let la = LinearRgba::from(c_a);
+        let lb = LinearRgba::from(c_b);
+        acc_base[0] += (la.red as f64) * w;
+        acc_base[1] += (la.green as f64) * w;
+        acc_base[2] += (la.blue as f64) * w;
+        acc_patch[0] += (lb.red as f64) * w;
+        acc_patch[1] += (lb.green as f64) * w;
+        acc_patch[2] += (lb.blue as f64) * w;
+        sum_w += w;
+    }
+
+    if sum_w <= 1e-6 {
+        return THEME.world.backdrop_bg;
+    }
+    let inv = 1.0 / sum_w;
+    let base_col = Color::LinearRgba(LinearRgba::new(
+        (acc_base[0] * inv) as f32,
+        (acc_base[1] * inv) as f32,
+        (acc_base[2] * inv) as f32,
+        1.0,
+    ));
+    let patch_col = Color::LinearRgba(LinearRgba::new(
+        (acc_patch[0] * inv) as f32,
+        (acc_patch[1] * inv) as f32,
+        (acc_patch[2] * inv) as f32,
+        1.0,
+    ));
+    let patch_w = ground_patch_weight(gx, gy);
+    lerp_color(base_col, patch_col, patch_w)
+}
+
 #[inline]
 fn push_ground_rect(mb: &mut ColorMeshBuilder, x1: f64, y1: f64, x2: f64, y2: f64, y_up: f32, color: Color) {
     let a = sim_to_world_xz(x1, y1, y_up);
@@ -218,298 +284,7 @@ fn push_world_segment_bar(
     }
 }
 
-/// Подходит ли точка для пучка травы у кромки дороги: вне полей, площади и самих дорог.
-fn is_edge_tuft_spot(catalog: &GameCatalog, wx: f64, wy: f64, wall_inset: f64) -> bool {
-    if wx.abs() >= wall_inset - 40.0 || wy.abs() >= wall_inset - 40.0 {
-        return false;
-    }
-    let plaza = &catalog.constants.hive_plaza;
-    if wx >= plaza.cx - plaza.half_w - 30.0
-        && wx <= plaza.cx + plaza.half_w + 30.0
-        && wy >= plaza.cy - plaza.half_h - 30.0
-        && wy <= plaza.cy + plaza.half_h + 30.0
-    {
-        return false;
-    }
-    for f in &catalog.world.fields {
-        if wx >= f.cx - f.half_w - 24.0
-            && wx <= f.cx + f.half_w + 24.0
-            && wy >= f.cy - f.half_h - 24.0
-            && wy <= f.cy + f.half_h + 24.0
-        {
-            return false;
-        }
-    }
-    for r in &catalog.road_segments {
-        if wx >= r.x1 - 3.0 && wx <= r.x2 + 3.0 && wy >= r.y1 - 3.0 && wy <= r.y2 + 3.0 {
-            return false;
-        }
-    }
-    true
-}
 
-/// Небольшой пучок травы у кромки дороги (3 лезвия, как у декора, но компактнее).
-fn append_edge_tuft(mb: &mut ColorMeshBuilder, wx: f64, wy: f64, scale: f64) {
-    let s = SIM_TO_WORLD;
-    let sc = scale as f32;
-    let c = Vec2::new((wx as f32) * s, (wy as f32) * s);
-    let col = THEME.world.edge_grass_color;
-    for &(ox, lean, h) in &[(-3.5_f32, -0.30_f32, 9.0_f32), (0.0, 0.05, 12.0), (3.5, 0.30, 8.0)] {
-        mb.push_oriented_ellipsoid(
-            Vec3::new(c.x + ox * s * sc, 3.5 * s * sc, c.y),
-            Vec3::new(1.3 * s * sc, h * 0.5 * s * sc, 1.2 * s * sc),
-            0.0,
-            0.0,
-            lean,
-            2,
-            5,
-            col,
-        );
-    }
-}
-
-fn append_decor_prop(mb: &mut ColorMeshBuilder, wx: f64, wy: f64, kind_roll: f64, scale: f64) {
-    let s = SIM_TO_WORLD;
-    let sc = scale as f32;
-    let is_alpine = wy < -2190.0;
-    let is_south = wy > 1375.0;
-    let center_xz = Vec2::new((wx as f32) * s, (wy as f32) * s);
-    let base_pos = Vec3::new(center_xz.x, 0.02, center_xz.y);
-
-    if kind_roll < 0.24 {
-        // Пучок изогнутой луговой травы
-        let col_base = if is_alpine {
-            Color::srgb_u8(0x47, 0x55, 0x69)
-        } else {
-            Color::srgb_u8(0x15, 0x80, 0x3D)
-        };
-        let col_tip = if is_alpine {
-            Color::srgb_u8(0x94, 0xA3, 0xB8)
-        } else {
-            Color::srgb_u8(0x4A, 0xDE, 0x80)
-        };
-        for i in 0..4usize {
-            let yaw = (i as f32) * std::f32::consts::FRAC_PI_2 + 0.3;
-            mb.push_petal_blade(
-                base_pos,
-                yaw,
-                12.5 * s * sc,
-                4.2 * s * sc,
-                5.5 * s * sc,
-                3.0 * s * sc,
-                col_base,
-                col_tip,
-            );
-        }
-    } else if kind_roll < 0.46 {
-        // Клевер/дикие цветки
-        let base_col = if is_alpine {
-            Color::srgb_u8(0x64, 0x74, 0x8B)
-        } else {
-            Color::srgb_u8(0x22, 0xC5, 0x5E)
-        };
-        let tip_col = if is_alpine {
-            Color::srgb_u8(0xCB, 0xD5, 0xE1)
-        } else {
-            Color::srgb_u8(0x86, 0xEF, 0xAC)
-        };
-        let petal = if is_alpine {
-            Color::srgb_u8(0xBA, 0xE6, 0xFD)
-        } else if is_south {
-            Color::srgb_u8(0xFD, 0xA4, 0xAF)
-        } else {
-            Color::srgb_u8(0xFE, 0xF0, 0x8A)
-        };
-        for i in 0..4usize {
-            let yaw = (i as f32) * std::f32::consts::FRAC_PI_2 + 0.2;
-            mb.push_petal_blade(
-                base_pos,
-                yaw,
-                11.5 * s * sc,
-                5.8 * s * sc,
-                1.6 * s * sc,
-                0.2 * s * sc,
-                base_col,
-                tip_col,
-            );
-        }
-        for &(fx, fy) in &[(-5.0_f32, 0.0_f32), (4.0, -2.0), (1.0, 4.0)] {
-            let p = Vec3::new(center_xz.x + fx * s * sc, 2.8 * s * sc, center_xz.y + fy * s * sc);
-            mb.push_dome(p, Vec3::splat(3.1 * s * sc), 0.0, 0.0, 0.0, 2, 6, petal);
-            mb.push_oriented_ellipsoid(p + Vec3::Y * (2.2 * s * sc), Vec3::splat(1.3 * s * sc), 0.0, 0.0, 0.0, 2, 5, Color::srgb_u8(0xF5, 0x9E, 0x0B));
-        }
-    } else if kind_roll < 0.70 {
-        // Гранёные валуны с мхом/снегом и кристаллом
-        let main_rock = if is_alpine {
-            THEME.world.mountain_rock
-        } else {
-            Color::srgb_u8(0x64, 0x74, 0x8B)
-        };
-        let accent_rock = if is_alpine {
-            Color::srgb_u8(0xCB, 0xD5, 0xE1)
-        } else {
-            Color::srgb_u8(0x4A, 0xDE, 0x80)
-        };
-        let top_cap = if is_alpine {
-            Color::srgb_u8(0xF8, 0xFA, 0xFC)
-        } else {
-            Color::srgb_u8(0x94, 0xA3, 0xB8)
-        };
-        mb.push_oriented_ellipsoid(
-            Vec3::new(center_xz.x - 2.0 * s * sc, 4.5 * s * sc, center_xz.y),
-            Vec3::new(11.5 * s * sc, 7.5 * s * sc, 8.5 * s * sc),
-            -0.15,
-            0.0,
-            0.0,
-            3,
-            8,
-            main_rock,
-        );
-        mb.push_dome(
-            Vec3::new(center_xz.x - 3.5 * s * sc, 8.2 * s * sc, center_xz.y - 1.2 * s * sc),
-            Vec3::new(6.2 * s * sc, 3.2 * s * sc, 4.4 * s * sc),
-            -0.2,
-            0.0,
-            0.0,
-            2,
-            6,
-            top_cap,
-        );
-        mb.push_oriented_ellipsoid(
-            Vec3::new(center_xz.x + 8.5 * s * sc, 2.5 * s * sc, center_xz.y + 3.0 * s * sc),
-            Vec3::new(5.2 * s * sc, 3.6 * s * sc, 4.0 * s * sc),
-            0.2,
-            0.0,
-            0.0,
-            2,
-            6,
-            accent_rock,
-        );
-        if is_alpine {
-            mb.push_faceted_gem(
-                Vec3::new(center_xz.x + 7.5 * s * sc, 6.0 * s * sc, center_xz.y - 2.5 * s * sc),
-                2.8 * s * sc,
-                7.2 * s * sc,
-                5,
-                Color::WHITE,
-                THEME.world.crystal_vein,
-            );
-        }
-    } else if kind_roll < 0.88 {
-        // Ягодный куст или многоярусная альпийская ёлочка
-        if is_alpine {
-            mb.push_tapered_cylinder(center_xz, 0.0, 5.0 * s * sc, 3.2 * s * sc, 2.8 * s * sc, 7, THEME.world.pine_trunk, true);
-            mb.push_tapered_cylinder(center_xz, 3.5 * s * sc, 16.0 * s * sc, 13.5 * s * sc, 3.0 * s * sc, 7, Color::srgb_u8(0x1E, 0x5B, 0x43), true);
-            mb.push_tapered_cylinder(center_xz, 11.0 * s * sc, 23.0 * s * sc, 9.5 * s * sc, 0.8 * s * sc, 7, Color::srgb_u8(0xE2, 0xE8, 0xF0), true);
-        } else {
-            let col = if is_south {
-                Color::srgb_u8(0x15, 0x80, 0x3D)
-            } else {
-                Color::srgb_u8(0x16, 0xA3, 0x4A)
-            };
-            for &(ox, oy, oz, r, c) in &[
-                (-6.5_f32, 5.5_f32, 1.5_f32, 8.2_f32, col),
-                (6.5, 5.5, 1.5, 8.2, col),
-                (0.0, 9.5, -1.5, 9.2, col),
-                (-2.0, 12.0, 0.0, 4.8, Color::srgb_u8(0x4A, 0xDE, 0x80)),
-            ] {
-                mb.push_oriented_ellipsoid(
-                    Vec3::new(center_xz.x + ox * s * sc, oy * s * sc, center_xz.y + oz * s * sc),
-                    Vec3::splat(r * s * sc),
-                    0.0,
-                    0.0,
-                    0.0,
-                    2,
-                    7,
-                    c,
-                );
-            }
-            let berry_col = if is_south {
-                Color::srgb_u8(0xFB, 0x71, 0x85)
-            } else {
-                Color::srgb_u8(0xFE, 0xF0, 0x8A)
-            };
-            for &(bx, by, bz) in &[(-5.0_f32, 8.2_f32, 7.2_f32), (5.5, 7.5, 6.8), (1.0, 12.5, 5.2)] {
-                mb.push_oriented_ellipsoid(
-                    Vec3::new(center_xz.x + bx * s * sc, by * s * sc, center_xz.y + bz * s * sc),
-                    Vec3::splat(1.7 * s * sc),
-                    0.0,
-                    0.0,
-                    0.0,
-                    2,
-                    5,
-                    berry_col,
-                );
-            }
-        }
-    } else if is_alpine {
-        // Альпийские обломки (округлый валун + скошенная доска + шапка снега)
-        mb.push_oriented_ellipsoid(
-            Vec3::new(center_xz.x - 5.0 * s * sc, 4.0 * s * sc, center_xz.y),
-            Vec3::new(8.2 * s * sc, 4.8 * s * sc, 5.8 * s * sc),
-            -0.15,
-            0.0,
-            0.0,
-            2,
-            8,
-            Color::srgb_u8(0x47, 0x55, 0x69),
-        );
-        mb.push_beveled_box(
-            Vec3::new(center_xz.x + 5.0 * s * sc, 3.0 * s * sc, center_xz.y + 2.0 * s * sc),
-            Vec3::new(16.0 * s * sc, 4.5 * s * sc, 5.5 * s * sc),
-            0.8 * s * sc,
-            Color::srgb_u8(0x92, 0x40, 0x0E),
-        );
-        mb.push_beveled_box(
-            Vec3::new(center_xz.x - 5.0 * s * sc, 8.2 * s * sc, center_xz.y - 1.0 * s * sc),
-            Vec3::new(8.5 * s * sc, 2.2 * s * sc, 5.2 * s * sc),
-            0.6 * s * sc,
-            Color::srgb_u8(0xCB, 0xD5, 0xE1),
-        );
-    } else {
-        // Замшелое упавшее бревно с грибочком
-        mb.push_oriented_ellipsoid(
-            Vec3::new(center_xz.x, 4.5 * s * sc, center_xz.y),
-            Vec3::new(15.0 * s * sc, 4.8 * s * sc, 4.8 * s * sc),
-            0.0,
-            0.0,
-            0.0,
-            2,
-            8,
-            THEME.world.stump_bark,
-        );
-        mb.push_oriented_ellipsoid(
-            Vec3::new(center_xz.x + 14.0 * s * sc, 4.5 * s * sc, center_xz.y),
-            Vec3::new(2.2 * s * sc, 4.4 * s * sc, 4.4 * s * sc),
-            0.0,
-            0.0,
-            0.0,
-            2,
-            6,
-            THEME.world.stump_top,
-        );
-        mb.push_dome(
-            Vec3::new(center_xz.x - 4.0 * s * sc, 8.2 * s * sc, center_xz.y),
-            Vec3::new(6.8 * s * sc, 2.6 * s * sc, 3.6 * s * sc),
-            0.0,
-            0.0,
-            0.0,
-            2,
-            6,
-            Color::srgb_u8(0x22, 0xC5, 0x5E),
-        );
-        mb.push_dome(
-            Vec3::new(center_xz.x + 4.5 * s * sc, 8.0 * s * sc, center_xz.y + 3.0 * s * sc),
-            Vec3::new(3.2 * s * sc, 2.4 * s * sc, 3.2 * s * sc),
-            0.0,
-            0.0,
-            0.0,
-            2,
-            6,
-            Color::srgb_u8(0xFB, 0x92, 0x3C),
-        );
-    }
-}
 
 /// Строит статический меш макро-чанка `3×3` (`1080×1080` px) с травяными плитками,
 /// дорогами с брусчаткой, внешними зелёными стенами мира и процедурным декором (`world.ts` L161–289, L868–1053).
@@ -532,19 +307,18 @@ pub fn build_world_macro_chunk_mesh(catalog: &GameCatalog, macro_x: i32, macro_y
             let chunk_x0 = (cx as f64) * CHUNK_SIZE;
             let chunk_y0 = (cy as f64) * CHUNK_SIZE;
 
-            // 1. Шахматная трава биомов
+            // 1. Плавно смешанная трава биомов
             for ty in 0..TILE_GRID {
                 for tx in 0..TILE_GRID {
                     let wx = chunk_x0 + ((tx as f64) + 0.5) * tile_sz;
                     let wy = chunk_y0 + ((ty as f64) + 0.5) * tile_sz;
-                    let col = if let Ok(near) = get_nearest_field(catalog, wx, wy) {
-                        let base = parse_theme_color_or(&near.lawn_color, THEME.world.backdrop_bg);
-                        let patch = parse_theme_color_or(&near.lawn_patch, THEME.world.backdrop_bg);
-                        let w = ground_patch_weight(cx * TILE_GRID + tx, cy * TILE_GRID + ty);
-                        lerp_color(base, patch, w)
-                    } else {
-                        THEME.world.backdrop_bg
-                    };
+                    let col = sample_blended_ground_color(
+                        catalog,
+                        wx,
+                        wy,
+                        cx * TILE_GRID + tx,
+                        cy * TILE_GRID + ty,
+                    );
                     let x1 = chunk_x0 + (tx as f64) * tile_sz;
                     let y1 = chunk_y0 + (ty as f64) * tile_sz;
                     push_ground_rect(&mut mb, x1, y1, x1 + tile_sz, y1 + tile_sz, -0.025, col);
@@ -663,37 +437,6 @@ pub fn build_world_macro_chunk_mesh(catalog: &GameCatalog, macro_x: i32, macro_y
                 }
             }
 
-            // 3. Детерминированный декор вне полей/дорог/площади (`6×6` в чанке)
-            let decor_grid = 60.0;
-            let sub_count = (CHUNK_SIZE / decor_grid).floor() as i32;
-            for sy in 0..sub_count {
-                for sx in 0..sub_count {
-                    let gx = cx * sub_count + sx;
-                    let gy = cy * sub_count + sy;
-                    let roll = hash2d(gx, gy);
-                    let near_edge = (chunk_x0 + (sx as f64) * decor_grid + decor_grid * 0.5).abs()
-                        > catalog.constants.world_half_size - 680.0
-                        || (chunk_y0 + (sy as f64) * decor_grid + decor_grid * 0.5).abs()
-                            > catalog.constants.world_half_size - 680.0;
-                    if roll > if near_edge { 0.56 } else { 0.42 } {
-                        continue;
-                    }
-                    let lx = (sx as f64) * decor_grid
-                        + 12.0
-                        + hash2d(gx * 19 + 7, gy * 37 - 11) * (decor_grid - 24.0);
-                    let ly = (sy as f64) * decor_grid
-                        + 12.0
-                        + hash2d(gx * 43 - 5, gy * 29 + 13) * (decor_grid - 24.0);
-                    let wx = chunk_x0 + lx;
-                    let wy = chunk_y0 + ly;
-                    if !is_clear_decor_spot(catalog, wx, wy, wall_inset) {
-                        continue;
-                    }
-                    let kind_roll = hash2d(gx * 53 - 3, gy * 71 + 17);
-                    let scale = 0.82 + hash2d(gx * 83 + 11, gy * 61 - 19) * 0.44;
-                    append_decor_prop(&mut mb, wx, wy, kind_roll, scale);
-                }
-            }
         }
     }
 
@@ -767,42 +510,6 @@ pub fn build_world_macro_chunk_mesh(catalog: &GameCatalog, macro_x: i32, macro_y
                 gx += step;
             }
             gy += step;
-        }
-
-        // 2.2: пучки травы по кромке дороги (детерминированно, только в пределах макро-чанка)
-        let tuft_step = THEME.world.edge_grass_step.max(8.0);
-        let off = THEME.world.road_curb_width + 9.0;
-        let mut t = (road.x1 / tuft_step).floor() * tuft_step;
-        while t <= road.x2 {
-            for &(py, side) in &[(road.y1 - off, 0), (road.y2 + off, 1)] {
-                let h = hash2d((t / tuft_step) as i32 * 7 + side, (py / tuft_step) as i32 * 13 + 3);
-                if h < THEME.world.edge_grass_density
-                    && t >= macro_min_x
-                    && t < macro_max_x
-                    && py >= macro_min_y
-                    && py < macro_max_y
-                    && is_edge_tuft_spot(catalog, t, py, wall_inset)
-                {
-                    append_edge_tuft(&mut mb, t + h * 10.0, py, 0.8 + h * 0.5);
-                }
-            }
-            t += tuft_step;
-        }
-        let mut u = (road.y1 / tuft_step).floor() * tuft_step;
-        while u <= road.y2 {
-            for &(px, side) in &[(road.x1 - off, 2), (road.x2 + off, 3)] {
-                let h = hash2d((px / tuft_step) as i32 * 11 + side, (u / tuft_step) as i32 * 5 - 7);
-                if h < THEME.world.edge_grass_density
-                    && u >= macro_min_y
-                    && u < macro_max_y
-                    && px >= macro_min_x
-                    && px < macro_max_x
-                    && is_edge_tuft_spot(catalog, px, u, wall_inset)
-                {
-                    append_edge_tuft(&mut mb, px, u + h * 10.0, 0.8 + h * 0.5);
-                }
-            }
-            u += tuft_step;
         }
     }
 
@@ -1966,10 +1673,10 @@ fn sync_world_dynamic_system(
     let save = sim.engine.save();
     let cat = sim.engine.catalog();
     let zoom = w.camera_zoom.max(0.35);
-    let view_min_x = w.camera_x - 240.0;
-    let view_max_x = w.camera_x + w.width / zoom + 240.0;
-    let view_min_y = w.camera_y - 240.0;
-    let view_max_y = w.camera_y + w.height / zoom + 240.0;
+    let view_min_x = w.camera_x - 420.0;
+    let view_max_x = w.camera_x + w.width / zoom + 420.0;
+    let view_min_y = w.camera_y - 520.0;
+    let view_max_y = w.camera_y + w.height / zoom + 420.0;
     let s = SIM_TO_WORLD;
 
     // 1) Таблички полей, ворота и оверлеи заблокированных полей

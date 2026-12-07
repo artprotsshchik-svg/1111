@@ -21,7 +21,7 @@ use roymed_core::types::{
     GamePhase, GuardId, MaskId, MobKind, RarityTier, RoboMobKind, ToolId,
 };
 
-use crate::app::{PendingRenderEvents, SimEngineResource};
+use crate::app::{PendingRenderEvents, RobloxControlsState, SimEngineResource};
 use crate::theme::{parse_theme_color_or, GraphicsSettings, HIVE_ZONE_RADIUS, THEME};
 
 use super::mesh_builder::ColorMeshBuilder;
@@ -2029,6 +2029,40 @@ struct CharactersAssetCache {
     last_hive_cells_hash: Option<u64>,
 }
 
+#[derive(Resource)]
+struct EntityRotationCache {
+    player_yaw: f32,
+    prev_player_pos: Option<(f64, f64)>,
+    tool_spin: f32,
+    mob_yaws: HashMap<usize, (f64, f64, f32)>,
+    boss_yaws: HashMap<BossKind, (f64, f64, f32)>,
+    robo_yaws: HashMap<usize, (f64, f64, f32)>,
+    ant_yaws: HashMap<usize, (f64, f64, f32)>,
+}
+
+impl Default for EntityRotationCache {
+    fn default() -> Self {
+        Self {
+            player_yaw: std::f32::consts::PI,
+            prev_player_pos: None,
+            tool_spin: 0.0,
+            mob_yaws: HashMap::new(),
+            boss_yaws: HashMap::new(),
+            robo_yaws: HashMap::new(),
+            ant_yaws: HashMap::new(),
+        }
+    }
+}
+
+#[inline]
+fn lerp_angle_yaw(cur: f32, target: f32, t: f32) -> f32 {
+    let mut diff = (target - cur).rem_euclid(std::f32::consts::TAU);
+    if diff > std::f32::consts::PI {
+        diff -= std::f32::consts::TAU;
+    }
+    cur + diff * t.clamp(0.0, 1.0)
+}
+
 impl CharactersAssetCache {
     fn ensure_shared(
         &mut self,
@@ -2271,9 +2305,12 @@ fn setup_char_labels_ui(mut commands: Commands) {
 /// Синхронизирует 3D-модель игрока, рюкзак с цветной пыльцой, броню, маску и анимированный инструмент.
 fn sync_player_render_system(
     mut commands: Commands,
+    time: Res<Time>,
     sim: Res<SimEngineResource>,
     pending: Res<PendingRenderEvents>,
     graphics: Res<GraphicsSettings>,
+    mut roblox_ctrl: ResMut<RobloxControlsState>,
+    mut rot_cache: ResMut<EntityRotationCache>,
     mut cache: ResMut<CharactersAssetCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -2358,8 +2395,36 @@ fn sync_player_render_system(
     let body_y = ((walk_bob + jump_alt) as f32) * SIM_TO_WORLD;
     let alt_shadow_scale = (1.0 - (jump_alt as f32) / 220.0).max(0.45);
     let alt_scale_boost = 1.0 + ((jump_alt as f32) / 480.0).min(0.22);
-    let facing_x = if w.player_facing < 0 { -1.0_f32 } else { 1.0_f32 };
-    let yaw_rot = Quat::from_rotation_y(w.camera_yaw as f32);
+    let dt = time.delta_secs().clamp(0.0, 0.1);
+    let (move_dx, move_dy) = match rot_cache.prev_player_pos {
+        Some((px, py)) => (w.player_x - px, w.player_y - py),
+        None => (0.0, 0.0),
+    };
+    rot_cache.prev_player_pos = Some((w.player_x, w.player_y));
+
+    let desired_yaw = if roblox_ctrl.shift_lock {
+        (w.camera_yaw as f32) + std::f32::consts::PI
+    } else if w.is_walking && move_dx.hypot(move_dy) > 0.05 {
+        (move_dx as f32).atan2(move_dy as f32)
+    } else if w.swing_anim_timer > 0.0 {
+        (w.look_angle.cos() as f32).atan2(w.look_angle.sin() as f32)
+    } else {
+        rot_cache.player_yaw
+    };
+    rot_cache.player_yaw = lerp_angle_yaw(
+        rot_cache.player_yaw,
+        desired_yaw,
+        dt * THEME.scales.player_turn_speed,
+    );
+    roblox_ctrl.hero_yaw = rot_cache.player_yaw;
+    let yaw_rot = Quat::from_rotation_y(rot_cache.player_yaw);
+
+    let spin_speed = if w.swing_anim_timer > 0.0 {
+        THEME.scales.player_tool_spin_swing
+    } else {
+        THEME.scales.player_tool_spin_idle
+    };
+    rot_cache.tool_spin = (rot_cache.tool_spin + dt * spin_speed).rem_euclid(std::f32::consts::TAU);
 
     let (left_guard_id, right_guard_id) = resolve_equipped_guards(cat, save);
     let chassis_key = (
@@ -2409,7 +2474,7 @@ fn sync_player_render_system(
         root_tf.translation = player_world + Vec3::new(0.0, body_y, 0.0);
         root_tf.rotation = yaw_rot;
         root_tf.scale = Vec3::new(
-            facing_x * (w.scale_x as f32) * alt_scale_boost,
+            (w.scale_x as f32) * alt_scale_boost,
             (w.scale_y as f32) * alt_scale_boost,
             alt_scale_boost,
         );
@@ -2426,6 +2491,7 @@ fn sync_player_render_system(
         } else {
             Visibility::Inherited
         };
+        let u = SIM_TO_WORLD * (THEME.scales.player as f32);
         for child in children.iter() {
             if chassis_changed {
                 if let Ok(mut m) = chassis_q.get_mut(child) {
@@ -2444,17 +2510,19 @@ fn sync_player_render_system(
                 if bp_changed {
                     m.0 = bp_mesh.clone();
                 }
+                tf.translation = Vec3::new(0.0, 32.0 * u, -13.5 * u);
+                tf.rotation = Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2);
                 tf.scale = Vec3::splat(pack_scale);
             }
             if let Ok((mut m, mut tf)) = tool_q.get_mut(child) {
                 if tool_changed {
                     m.0 = tool_mesh.clone();
                 }
-                let arm_swing = swing_prog * 1.32 - 0.48;
-                tf.rotation = Quat::from_rotation_z(-arm_swing);
-                if tool_id == ToolId::PetalWand {
-                    tf.rotate_z((w.elapsed_sec as f32) * 0.15);
-                }
+                let swing_tilt = swing_prog * 1.18 - 0.52;
+                tf.translation = Vec3::new(12.5 * u, 27.5 * u, 5.2 * u);
+                tf.scale = Vec3::splat(THEME.scales.player_tool_scale);
+                tf.rotation = Quat::from_rotation_x(-swing_tilt)
+                    * Quat::from_rotation_y(rot_cache.tool_spin);
             }
             if let Ok(mut stf) = shadow_q.get_mut(child) {
                 let root_sy = ((w.scale_y as f32) * alt_scale_boost).max(0.1);
@@ -2501,22 +2569,30 @@ fn sync_player_render_system(
                         Visibility::Inherited
                     },
                 ));
-                let bp_x = -14.0 * SIM_TO_WORLD * (THEME.scales.player as f32);
-                let bp_y = 32.0 * SIM_TO_WORLD * (THEME.scales.player as f32);
+                let u = SIM_TO_WORLD * (THEME.scales.player as f32);
+                let bp_z = -13.5 * u;
+                let bp_y = 32.0 * u;
                 p.spawn((
                     PlayerBackpackChildMarker,
                     Mesh3d(bp_mesh),
                     MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-                    Transform::from_xyz(bp_x, bp_y, -0.1).with_scale(Vec3::splat(pack_scale)),
+                    Transform::from_xyz(0.0, bp_y, bp_z)
+                        .with_rotation(Quat::from_rotation_y(-std::f32::consts::FRAC_PI_2))
+                        .with_scale(Vec3::splat(pack_scale)),
                 ));
-                let hand_x = 12.5 * SIM_TO_WORLD * (THEME.scales.player as f32);
-                let hand_y = 26.0 * SIM_TO_WORLD * (THEME.scales.player as f32);
+                let hand_x = 12.5 * u;
+                let hand_y = 27.5 * u;
+                let hand_z = 5.2 * u;
                 p.spawn((
                     PlayerToolPivotMarker,
                     Mesh3d(tool_mesh),
                     MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-                    Transform::from_xyz(hand_x, hand_y, 0.25)
-                        .with_rotation(Quat::from_rotation_z(0.48)),
+                    Transform::from_xyz(hand_x, hand_y, hand_z)
+                        .with_rotation(
+                            Quat::from_rotation_x(0.52)
+                                * Quat::from_rotation_y(rot_cache.tool_spin),
+                        )
+                        .with_scale(Vec3::splat(THEME.scales.player_tool_scale)),
                 ));
                 p.spawn((
                     PlayerShadowChildMarker,
@@ -2553,7 +2629,7 @@ fn sync_player_render_system(
         let s = SIM_TO_WORLD * (THEME.scales.player as f32);
         let win_h = (pack_h - 11.0) * s;
         let filled_h = (win_h * fill_ratio).max(0.08);
-        let local_x = facing_x * (-14.0 - pack_w * 0.56) * s * (w.scale_x as f32) * alt_scale_boost;
+        let local_z = -(13.5 + pack_w * 0.56) * s * alt_scale_boost;
         let by_base = body_y + 32.0 * s * (w.scale_y as f32) * alt_scale_boost - win_h * 0.5;
         let total_c = w.backpack_pollen_colors.white + w.backpack_pollen_colors.blue + w.backpack_pollen_colors.red;
         if total_c > 0.01 {
@@ -2569,27 +2645,27 @@ fn sync_player_render_system(
                     continue;
                 }
                 let mat = cache.get_unlit_mat(&mut materials, col, 1.0);
-                let pos = player_world + yaw_rot * Vec3::new(local_x, cursor_y + sh * 0.5, -0.1);
+                let pos = player_world + yaw_rot * Vec3::new(0.0, cursor_y + sh * 0.5, local_z);
                 commands.spawn((
                     DynamicCharFxMarker,
                     Mesh3d(cache.mesh_unit_box.clone()),
                     MeshMaterial3d(mat),
                     Transform::from_translation(pos)
                         .with_rotation(yaw_rot)
-                        .with_scale(Vec3::new(0.08, sh, 6.5 * s)),
+                        .with_scale(Vec3::new(6.5 * s, sh, 0.08)),
                 ));
                 cursor_y += sh;
             }
         } else {
             let mat = cache.get_unlit_mat(&mut materials, THEME.ui.gold, 1.0);
-            let pos = player_world + yaw_rot * Vec3::new(local_x, by_base + filled_h * 0.5, -0.1);
+            let pos = player_world + yaw_rot * Vec3::new(0.0, by_base + filled_h * 0.5, local_z);
             commands.spawn((
                 DynamicCharFxMarker,
                 Mesh3d(cache.mesh_unit_box.clone()),
                 MeshMaterial3d(mat),
                 Transform::from_translation(pos)
                     .with_rotation(yaw_rot)
-                    .with_scale(Vec3::new(0.08, filled_h, 6.5 * s)),
+                    .with_scale(Vec3::new(6.5 * s, filled_h, 0.08)),
             ));
         }
     }
@@ -3183,7 +3259,9 @@ fn sync_hive_render_system(
 /// Синхронизирует 9 полевых мобов, 7 боссов, 4 Robo-мобов, 5 Ant-мобов + полосы HP и подписи.
 fn sync_mobs_bosses_and_challenge_chars_system(
     mut commands: Commands,
+    time: Res<Time>,
     sim: Res<SimEngineResource>,
+    mut rot_cache: ResMut<EntityRotationCache>,
     mut cache: ResMut<CharactersAssetCache>,
     mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
@@ -3203,16 +3281,18 @@ fn sync_mobs_bosses_and_challenge_chars_system(
     if w.phase != GamePhase::Playing && w.phase != GamePhase::Paused {
         return;
     }
+    let dt = time.delta_secs().clamp(0.0, 0.1);
+    let turn_alpha = (dt * THEME.scales.mob_turn_speed).clamp(0.0, 1.0);
     let zoom = w.camera_zoom.max(0.25);
-    let view_min_x = w.camera_x - 130.0;
-    let view_max_x = w.camera_x + w.width / zoom + 130.0;
-    let view_min_y = w.camera_y - 130.0;
-    let view_max_y = w.camera_y + w.height / zoom + 130.0;
+    let view_min_x = w.camera_x - 360.0;
+    let view_max_x = w.camera_x + w.width / zoom + 360.0;
+    let view_min_y = w.camera_y - 520.0;
+    let view_max_y = w.camera_y + w.height / zoom + 360.0;
 
     let ctrl = sim.engine.mobs_and_bosses();
 
     // 1) Полевые мобы
-    for mob in &ctrl.mobs {
+    for (mob_idx, mob) in ctrl.mobs.iter().enumerate() {
         if mob.hp <= 0.0
             || mob.x < view_min_x
             || mob.x > view_max_x
@@ -3221,6 +3301,31 @@ fn sync_mobs_bosses_and_challenge_chars_system(
         {
             continue;
         }
+        let target_yaw = if let Some((tx, ty)) = mob.target_x.zip(mob.target_y) {
+            let (dx, dy) = (tx - mob.x, ty - mob.y);
+            if dx.hypot(dy) > 4.0 {
+                (dx as f32).atan2(dy as f32)
+            } else {
+                ((w.player_x - mob.x) as f32).atan2((w.player_y - mob.y) as f32)
+            }
+        } else if let Some(&(px, py, _)) = rot_cache.mob_yaws.get(&mob_idx) {
+            let (dx, dy) = (mob.x - px, mob.y - py);
+            let d = dx.hypot(dy);
+            if d > 0.25 && d < 120.0 {
+                (dx as f32).atan2(dy as f32)
+            } else {
+                ((w.player_x - mob.x) as f32).atan2((w.player_y - mob.y) as f32)
+            }
+        } else {
+            ((w.player_x - mob.x) as f32).atan2((w.player_y - mob.y) as f32)
+        };
+        let mob_yaw = {
+            let entry = rot_cache.mob_yaws.entry(mob_idx).or_insert((mob.x, mob.y, target_yaw));
+            entry.0 = mob.x;
+            entry.1 = mob.y;
+            entry.2 = lerp_angle_yaw(entry.2, target_yaw, turn_alpha);
+            entry.2
+        };
         let Some(def) = cat.entities.mobs.get(&mob.kind) else {
             continue;
         };
@@ -3289,7 +3394,8 @@ fn sync_mobs_bosses_and_challenge_chars_system(
             DynamicCharFxMarker,
             Mesh3d(mh),
             MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(mob.x, mob.y, 0.08 + bob.max(0.0))),
+            Transform::from_translation(sim_to_world_xz(mob.x, mob.y, 0.08 + bob.max(0.0)))
+                .with_rotation(Quat::from_rotation_y(mob_yaw)),
         ));
 
         // Крупная и контрастная полоса HP с рамкой и числовым значением
@@ -3380,6 +3486,24 @@ fn sync_mobs_bosses_and_challenge_chars_system(
                 .with_scale(Vec3::splat(56.0 * SIM_TO_WORLD)),
         ));
 
+        let boss_target_yaw = if let Some(&(px, py, _)) = rot_cache.boss_yaws.get(&boss.kind) {
+            let (dx, dy) = (boss.x - px, boss.y - py);
+            let d = dx.hypot(dy);
+            if d > 0.25 && d < 160.0 {
+                (dx as f32).atan2(dy as f32)
+            } else {
+                ((w.player_x - boss.x) as f32).atan2((w.player_y - boss.y) as f32)
+            }
+        } else {
+            ((w.player_x - boss.x) as f32).atan2((w.player_y - boss.y) as f32)
+        };
+        let boss_yaw = {
+            let entry = rot_cache.boss_yaws.entry(boss.kind).or_insert((boss.x, boss.y, boss_target_yaw));
+            entry.0 = boss.x;
+            entry.1 = boss.y;
+            entry.2 = lerp_angle_yaw(entry.2, boss_target_yaw, turn_alpha);
+            entry.2
+        };
         let hit_flash = boss.hit_flash > 0.0;
         let b_mesh = cache
             .boss_cache
@@ -3390,7 +3514,8 @@ fn sync_mobs_bosses_and_challenge_chars_system(
             DynamicCharFxMarker,
             Mesh3d(b_mesh),
             MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(boss.x, boss.y, 0.08 + bob.max(0.0))),
+            Transform::from_translation(sim_to_world_xz(boss.x, boss.y, 0.08 + bob.max(0.0)))
+                .with_rotation(Quat::from_rotation_y(boss_yaw)),
         ));
 
         // Крупная 3D-плашка HP над боссом + читаемый текстовый счётчик HP
@@ -3448,7 +3573,7 @@ fn sync_mobs_bosses_and_challenge_chars_system(
 
     // 3) Robo Challenge мобы
     let events_ctrl = sim.engine.world_events();
-    for rmob in &events_ctrl.robo_mobs {
+    for (r_idx, rmob) in events_ctrl.robo_mobs.iter().enumerate() {
         if rmob.hp <= 0.0
             || rmob.x < view_min_x
             || rmob.x > view_max_x
@@ -3467,7 +3592,22 @@ fn sync_mobs_bosses_and_challenge_chars_system(
         let rot = if is_gear {
             Quat::from_rotation_y(-(w.elapsed_sec as f32) * if rmob.kind == RoboMobKind::GoldenCogmower { 3.4 } else { 2.3 })
         } else {
-            Quat::IDENTITY
+            let target_yaw = if let Some(&(px, py, _)) = rot_cache.robo_yaws.get(&r_idx) {
+                let (dx, dy) = (rmob.x - px, rmob.y - py);
+                let d = dx.hypot(dy);
+                if d > 0.25 && d < 120.0 {
+                    (dx as f32).atan2(dy as f32)
+                } else {
+                    ((w.player_x - rmob.x) as f32).atan2((w.player_y - rmob.y) as f32)
+                }
+            } else {
+                ((w.player_x - rmob.x) as f32).atan2((w.player_y - rmob.y) as f32)
+            };
+            let entry = rot_cache.robo_yaws.entry(r_idx).or_insert((rmob.x, rmob.y, target_yaw));
+            entry.0 = rmob.x;
+            entry.1 = rmob.y;
+            entry.2 = lerp_angle_yaw(entry.2, target_yaw, turn_alpha);
+            Quat::from_rotation_y(entry.2)
         };
         let hit_flash = rmob.hit_flash > 0.0;
         let rm_mesh = cache
@@ -3505,7 +3645,7 @@ fn sync_mobs_bosses_and_challenge_chars_system(
     }
 
     // 4) Ant Challenge мобы
-    for amob in &events_ctrl.ant_mobs {
+    for (a_idx, amob) in events_ctrl.ant_mobs.iter().enumerate() {
         if amob.hp <= 0.0
             || amob.x < view_min_x
             || amob.x > view_max_x
@@ -3519,6 +3659,24 @@ fn sync_mobs_bosses_and_challenge_chars_system(
         } else {
             (amob.bob_phase.sin() * 2.0) as f32 * SIM_TO_WORLD
         };
+        let target_yaw = if let Some(&(px, py, _)) = rot_cache.ant_yaws.get(&a_idx) {
+            let (dx, dy) = (amob.x - px, amob.y - py);
+            let d = dx.hypot(dy);
+            if d > 0.25 && d < 120.0 {
+                (dx as f32).atan2(dy as f32)
+            } else {
+                ((w.player_x - amob.x) as f32).atan2((w.player_y - amob.y) as f32)
+            }
+        } else {
+            ((w.player_x - amob.x) as f32).atan2((w.player_y - amob.y) as f32)
+        };
+        let ant_yaw = {
+            let entry = rot_cache.ant_yaws.entry(a_idx).or_insert((amob.x, amob.y, target_yaw));
+            entry.0 = amob.x;
+            entry.1 = amob.y;
+            entry.2 = lerp_angle_yaw(entry.2, target_yaw, turn_alpha);
+            entry.2
+        };
         let hit_flash = amob.hit_flash > 0.0;
         let am_mesh = cache
             .ant_mob_cache
@@ -3529,7 +3687,8 @@ fn sync_mobs_bosses_and_challenge_chars_system(
             DynamicCharFxMarker,
             Mesh3d(am_mesh),
             MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(amob.x, amob.y, bob.max(0.05))),
+            Transform::from_translation(sim_to_world_xz(amob.x, amob.y, bob.max(0.05)))
+                .with_rotation(Quat::from_rotation_y(ant_yaw)),
         ));
         let width_px = if amob.kind == AntMobVariantKind::GiantAnt {
             80.0
@@ -3637,6 +3796,7 @@ pub struct CharactersRenderPlugin;
 impl Plugin for CharactersRenderPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<CharactersAssetCache>()
+            .init_resource::<EntityRotationCache>()
             .init_resource::<EntityHotspotRegistry>()
             .init_resource::<PendingCharLabels>()
             .add_systems(Startup, setup_char_labels_ui)

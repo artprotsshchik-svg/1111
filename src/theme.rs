@@ -91,6 +91,16 @@ pub struct ScalesTheme {
     /// Лёгкое покачивание улья (амплитуда в радианах и угловая скорость).
     pub hive_sway_amp_rad: f32,
     pub hive_sway_speed: f32,
+    /// Масштаб и скорость вращения 3D-палки игрока в стиле Roblox.
+    pub player_tool_scale: f32,
+    pub player_tool_spin_idle: f32,
+    pub player_tool_spin_swing: f32,
+    /// Скорость плавного поворота игрока и мобов (рад/с).
+    pub player_turn_speed: f32,
+    pub mob_turn_speed: f32,
+    /// Базовая ширина и полная высота кубика цветка (в sim-единицах).
+    pub flower_cube_width_sim: f64,
+    pub flower_cube_height_full_sim: f64,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -103,6 +113,9 @@ pub struct WorldTheme {
     /// Ширина светлой каймы по краю поля (sim-единицы) и насколько она светлее цвета поля (0..1).
     pub field_rim_width: f64,
     pub field_rim_lighten: f32,
+    /// Радиус плавного смешивания биомов на земле и амплитуда органического шума границы.
+    pub biome_blend_radius_sim: f64,
+    pub biome_blend_noise_amp: f64,
     pub road_shadow: Color,
     pub road_cobble: Color,
     pub road_highlight: Color,
@@ -563,6 +576,13 @@ pub const THEME: Theme = Theme {
         world_label_shadow_offset: 1.5,
         hive_sway_amp_rad: 0.012,
         hive_sway_speed: 1.35,
+        player_tool_scale: 1.55,
+        player_tool_spin_idle: 1.6,
+        player_tool_spin_swing: 9.5,
+        player_turn_speed: 12.0,
+        mob_turn_speed: 10.0,
+        flower_cube_width_sim: 32.0,
+        flower_cube_height_full_sim: 22.0,
     },
     world: WorldTheme {
         backdrop_bg: Color::srgb_u8(0x5F, 0xB8, 0x55),
@@ -570,6 +590,8 @@ pub const THEME: Theme = Theme {
         ground_detail_mix: 0.35,
         field_rim_width: 7.0,
         field_rim_lighten: 0.45,
+        biome_blend_radius_sim: 620.0,
+        biome_blend_noise_amp: 0.22,
         road_shadow: Color::srgba(130.0 / 255.0, 114.0 / 255.0, 84.0 / 255.0, 0.25),
         road_cobble: Color::srgb_u8(0xED, 0xE2, 0xC6),
         road_highlight: Color::srgb_u8(0xF7, 0xF0, 0xDC),

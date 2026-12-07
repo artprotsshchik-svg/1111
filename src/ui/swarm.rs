@@ -28,11 +28,12 @@ use crate::i18n::{
 use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
-    bee_color_ui, now_epoch_ms, pollen_color_ui, rarity_card_bg, rarity_color,
-    spawn_ability_token_chips, spawn_action_button, spawn_badge, spawn_bee_portrait,
-    spawn_egg_icon, spawn_key_stat_tile, spawn_label, spawn_label_shadowed, spawn_progress_bar,
+    bee_color_ui, bss_readable_accent, now_epoch_ms, pollen_color_ui, rarity_color,
+    spawn_ability_token_chips, spawn_action_button, spawn_bee_portrait, spawn_bss_pill,
+    spawn_bss_progress_bar, spawn_egg_icon, spawn_key_stat_tile, spawn_label,
     spawn_resource_pip_icon, BtnVariant, ButtonBaseBg, UiPalette,
 };
+use super::hud::HudHoverTooltip;
 use super::{BeeIndexFilter, UiAction, UiState, WorkshopTab};
 
 fn pollen_color_title(c: PollenColor, lang: AppLanguage) -> (&'static str, Color) {
@@ -64,12 +65,12 @@ pub fn spawn_swarm_tab(
                 padding: UiRect::all(Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|card| {
             card.spawn(Node {
@@ -99,8 +100,8 @@ pub fn spawn_swarm_tab(
                             gifted.swarm_unique_gather_bonus * 100.0,
                         ),
                     },
-                    13.5,
-                    UiPalette::ACCENT_GOLD,
+                    13.0,
+                    UiPalette::BSS_TEXT_DARK,
                 );
                 if save.hive_slots < catalog.constants.max_hive_slots {
                     spawn_action_button(
@@ -115,21 +116,20 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         if can_expand {
-                            BtnVariant::Buy
+                            BtnVariant::BssBuyGold
                         } else {
                             BtnVariant::Disabled
                         },
-                        12.0,
+                        11.5,
                         10.0,
-                        6.0,
+                        5.0,
                     );
                 } else {
-                    spawn_badge(
+                    spawn_bss_pill(
                         row,
                         pick(lang, "МАКС. СЛОТОВ", "MAX SLOTS"),
-                        UiPalette::CARD_SUCCESS,
-                        UiPalette::BORDER_GREEN,
-                        UiPalette::ACCENT_GREEN,
+                        UiPalette::BSS_CARD_ACTIVE,
+                        UiPalette::BSS_TEXT_DARK,
                         11.5,
                     );
                 }
@@ -163,7 +163,7 @@ pub fn spawn_swarm_tab(
                     if ui.replace_selected_slot {
                         BtnVariant::Info
                     } else {
-                        BtnVariant::Ghost
+                        BtnVariant::BssLight
                     },
                     11.5,
                     9.0,
@@ -192,7 +192,7 @@ pub fn spawn_swarm_tab(
                             gifted.unique_gifted_species_count
                         ),
                     },
-                    BtnVariant::Primary,
+                    BtnVariant::BssMint,
                     11.5,
                     9.0,
                     5.0,
@@ -222,7 +222,7 @@ pub fn spawn_swarm_tab(
         }
     }
 
-    // 3. Сетка сотов улья
+    // 3. Сетка сотов улья (4 колонки под ширину 468px дроуэра BSS)
     let slot_map = get_hive_slot_map(catalog, &save.bees, save.hive_slots);
     parent
         .spawn((
@@ -231,12 +231,12 @@ pub fn spawn_swarm_tab(
                 padding: UiRect::all(Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|grid_card| {
             spawn_label(
@@ -254,13 +254,14 @@ pub fn spawn_swarm_tab(
                         "Hive Cells (Click a bee to inspect or upgrade)",
                     )
                 },
-                13.0,
-                UiPalette::TEXT,
+                12.5,
+                UiPalette::BSS_TEXT_DARK,
             );
             grid_card
                 .spawn(Node {
                     width: Val::Percent(100.0),
-                    flex_wrap: FlexWrap::Wrap,
+                    display: Display::Grid,
+                    grid_template_columns: RepeatedGridTrack::flex(4, 1.0),
                     column_gap: Val::Px(6.0),
                     row_gap: Val::Px(6.0),
                     ..default()
@@ -272,7 +273,8 @@ pub fn spawn_swarm_tab(
                             let short = bee_cell_short_name(catalog, bee.species_id, lang);
                             let is_sel = ui.selected_bee_uid.as_deref() == Some(bee.uid.as_str());
                             let is_swap_src = ui.swap_source_uid.as_deref() == Some(bee.uid.as_str());
-                            let star = if bee.gifted.unwrap_or(false) { "*" } else { "" };
+                            let is_gifted = bee.gifted.unwrap_or(false);
+                            let star = if is_gifted { "*" } else { "" };
                             let label = match lang {
                                 AppLanguage::Ru => {
                                     format!("#{} {short}{} У{}", slot_idx + 1, star, bee.level)
@@ -289,50 +291,87 @@ pub fn spawn_swarm_tab(
                             let variant = if is_swap_src {
                                 BtnVariant::Danger
                             } else if is_sel {
-                                BtnVariant::Buy
-                            } else if bee.gifted.unwrap_or(false) {
-                                BtnVariant::Primary
+                                BtnVariant::BssBuyGold
+                            } else if is_gifted {
+                                BtnVariant::BssMint
                             } else {
-                                BtnVariant::Ghost
+                                BtnVariant::BssLight
                             };
                             let (bg, border, fg) = variant.colors();
                             if let Some(sp) = catalog.bee_species.get(&bee.species_id) {
+                                let rarity_col = rarity_color(sp.rarity);
+                                let tooltip = HudHoverTooltip {
+                                    key: format!("hive_cell_{}", bee.uid),
+                                    title: format!(
+                                        "{} ({})",
+                                        bee_name(catalog, sp.id, lang),
+                                        match lang {
+                                            AppLanguage::Ru => format!("Ур. {}", bee.level),
+                                            AppLanguage::En => format!("Lv. {}", bee.level),
+                                        }
+                                    ),
+                                    title_color: parse_theme_color_or(&sp.accent_color, rarity_col),
+                                    lines: vec![
+                                        (
+                                            format!(
+                                                "{} | {}",
+                                                rarity_short_label(sp.rarity, lang),
+                                                bee_ability_name(catalog, sp.id, lang)
+                                            ),
+                                            rarity_col,
+                                        ),
+                                        (
+                                            if is_gifted {
+                                                format!(
+                                                    "{}: {}",
+                                                    pick(lang, "ОДАР.", "GIFTED"),
+                                                    bee_gifted_bonus_desc(catalog, sp.id, lang)
+                                                )
+                                            } else {
+                                                bee_ability_desc(catalog, sp.id, lang).to_string()
+                                            },
+                                            if is_gifted {
+                                                UiPalette::ACCENT_GOLD
+                                            } else {
+                                                UiPalette::TEXT_MUTED
+                                            },
+                                        ),
+                                    ],
+                                };
                                 grid.spawn((
                                     UiButton,
                                     Hovered::default(),
                                     ButtonBaseBg(bg),
                                     UiTransform::default(),
                                     action,
+                                    tooltip,
                                     Node {
-                                        padding: UiRect::axes(Val::Px(6.0), Val::Px(4.0)),
-                                        column_gap: Val::Px(5.0),
+                                        width: Val::Percent(100.0),
+                                        padding: UiRect::axes(Val::Px(5.0), Val::Px(4.0)),
+                                        column_gap: Val::Px(4.0),
                                         border: UiRect::new(
-                                            Val::Px(2.0),
-                                            Val::Px(2.0),
-                                            Val::Px(2.0),
-                                            Val::Px(4.0),
+                                            Val::Px(1.5),
+                                            Val::Px(1.5),
+                                            Val::Px(1.5),
+                                            Val::Px(3.0),
                                         ),
                                         border_radius: BorderRadius::all(Val::Px(
                                             THEME.ui_design.radius_md,
                                         )),
                                         align_items: AlignItems::Center,
-                                        justify_content: JustifyContent::Center,
+                                        justify_content: JustifyContent::FlexStart,
+                                        overflow: Overflow::clip(),
                                         ..default()
                                     },
                                     BackgroundColor(bg),
                                     BorderColor::all(border),
                                 ))
                                 .with_children(|cell| {
-                                    spawn_bee_portrait(
-                                        cell,
-                                        sp,
-                                        bee.gifted.unwrap_or(false),
-                                        24.0,
-                                    );
-                                    spawn_label(cell, label, 11.0, fg);
+                                    spawn_bee_portrait(cell, sp, is_gifted, 22.0);
+                                    spawn_label(cell, label, 10.5, fg);
                                 });
                             } else {
-                                spawn_action_button(grid, action, label, variant, 11.0, 8.0, 6.0);
+                                spawn_action_button(grid, action, label, variant, 10.5, 6.0, 5.0);
                             }
                         } else if ui.swap_source_uid.is_some() {
                             spawn_action_button(
@@ -340,25 +379,40 @@ pub fn spawn_swarm_tab(
                                 UiAction::MoveBeeToSlot(slot_idx as u32),
                                 match lang {
                                     AppLanguage::Ru => format!("#{} [Сюда]", slot_idx + 1),
-                                    AppLanguage::En => format!("#{} [Move Here]", slot_idx + 1),
+                                    AppLanguage::En => format!("#{} [Here]", slot_idx + 1),
                                 },
                                 BtnVariant::Info,
-                                11.0,
-                                8.0,
+                                10.5,
                                 6.0,
+                                5.0,
                             );
                         } else {
-                            spawn_badge(
-                                grid,
-                                match lang {
-                                    AppLanguage::Ru => format!("#{} Пусто", slot_idx + 1),
-                                    AppLanguage::En => format!("#{} Empty", slot_idx + 1),
+                            grid.spawn((
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    padding: UiRect::axes(Val::Px(6.0), Val::Px(6.0)),
+                                    border: UiRect::all(Val::Px(1.5)),
+                                    border_radius: BorderRadius::all(Val::Px(
+                                        THEME.ui_design.radius_sm,
+                                    )),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::Center,
+                                    ..default()
                                 },
-                                UiPalette::PANEL_SUBTLE,
-                                UiPalette::BORDER_WOOD,
-                                UiPalette::TEXT_MUTED,
-                                11.0,
-                            );
+                                BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                                BorderColor::all(UiPalette::BSS_CARD_BORDER),
+                            ))
+                            .with_children(|empty| {
+                                spawn_label(
+                                    empty,
+                                    match lang {
+                                        AppLanguage::Ru => format!("#{} Пусто", slot_idx + 1),
+                                        AppLanguage::En => format!("#{} Empty", slot_idx + 1),
+                                    },
+                                    10.5,
+                                    UiPalette::BSS_TEXT_MUTED,
+                                );
+                            });
                         }
                     }
                 });
@@ -382,22 +436,22 @@ pub fn spawn_swarm_tab(
                 padding: UiRect::all(Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(6.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|st_card| {
             spawn_label(
                 st_card,
                 pick(lang, "Живая статистика игрока и роя", "Live Player & Swarm Stats"),
                 THEME.ui_design.font_body,
-                UiPalette::ACCENT_GOLD,
+                UiPalette::BSS_TEXT_DARK,
             );
 
-            // Row 1: Economy stats (semantic colors)
+            // Row 1: Economy stats (readable semantic colors on light card)
             st_card
                 .spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
@@ -417,7 +471,7 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         12.0,
-                        UiPalette::TEXT,
+                        UiPalette::BSS_TEXT_DARK,
                     );
                     spawn_label(
                         row,
@@ -432,7 +486,7 @@ pub fn spawn_swarm_tab(
                             ),
                         },
                         12.0,
-                        UiPalette::ACCENT_GOLD,
+                        bss_readable_accent(UiPalette::ACCENT_GOLD),
                     );
                     spawn_label(
                         row,
@@ -445,7 +499,7 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         12.0,
-                        UiPalette::ACCENT_GOLD,
+                        bss_readable_accent(UiPalette::ACCENT_GOLD),
                     );
                     spawn_label(
                         row,
@@ -454,7 +508,7 @@ pub fn spawn_swarm_tab(
                             AppLanguage::En => format!("Gather: x{:.2}", stats.gather_coeff),
                         },
                         12.0,
-                        UiPalette::ACCENT_GREEN,
+                        bss_readable_accent(UiPalette::ACCENT_GREEN),
                     );
                     spawn_label(
                         row,
@@ -463,11 +517,11 @@ pub fn spawn_swarm_tab(
                             AppLanguage::En => format!("Swing Rate: {:.2}/s", stats.swing_rate_hz),
                         },
                         12.0,
-                        UiPalette::TEXT_MUTED,
+                        UiPalette::BSS_TEXT_MUTED,
                     );
                 });
 
-            // Row 2: Instant conversion per pollen color + Combat & Luck
+            // Row 2: Combat & Luck
             st_card
                 .spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
@@ -483,7 +537,7 @@ pub fn spawn_swarm_tab(
                             AppLanguage::En => format!("Max HP: {:.0}", stats.max_hp),
                         },
                         12.0,
-                        UiPalette::ACCENT_GREEN,
+                        bss_readable_accent(UiPalette::ACCENT_GREEN),
                     );
                     spawn_label(
                         row,
@@ -492,7 +546,7 @@ pub fn spawn_swarm_tab(
                             AppLanguage::En => format!("Defense: {:.0}%", stats.defense_ratio * 100.0),
                         },
                         12.0,
-                        UiPalette::ACCENT_BLUE,
+                        bss_readable_accent(UiPalette::ACCENT_BLUE),
                     );
                     spawn_label(
                         row,
@@ -501,7 +555,7 @@ pub fn spawn_swarm_tab(
                             AppLanguage::En => format!("Speed: {:.0}%", stats.speed_mult * 100.0),
                         },
                         12.0,
-                        UiPalette::ACCENT_BLUE,
+                        bss_readable_accent(UiPalette::ACCENT_BLUE),
                     );
                     spawn_label(
                         row,
@@ -510,7 +564,7 @@ pub fn spawn_swarm_tab(
                             AppLanguage::En => format!("Attack: x{:.2}", stats.attack_mult),
                         },
                         12.0,
-                        UiPalette::POLLEN_RED,
+                        bss_readable_accent(UiPalette::POLLEN_RED),
                     );
                     spawn_label(
                         row,
@@ -527,7 +581,7 @@ pub fn spawn_swarm_tab(
                             ),
                         },
                         12.0,
-                        UiPalette::CRIT_GREEN,
+                        bss_readable_accent(UiPalette::CRIT_GREEN),
                     );
                     spawn_label(
                         row,
@@ -540,7 +594,7 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         12.0,
-                        UiPalette::ACCENT_MYTHIC,
+                        bss_readable_accent(UiPalette::ACCENT_MYTHIC),
                     );
                 });
 
@@ -558,7 +612,7 @@ pub fn spawn_swarm_tab(
                         row,
                         pick(lang, "Мгнов. конв.:", "Instant Conv:"),
                         d.font_xs,
-                        UiPalette::TEXT_MUTED,
+                        UiPalette::BSS_TEXT_MUTED,
                     );
                     spawn_label(
                         row,
@@ -571,7 +625,7 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         d.font_xs,
-                        UiPalette::POLLEN_WHITE,
+                        UiPalette::BSS_TEXT_DARK,
                     );
                     spawn_label(
                         row,
@@ -584,7 +638,7 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         d.font_xs,
-                        UiPalette::POLLEN_BLUE,
+                        bss_readable_accent(UiPalette::POLLEN_BLUE),
                     );
                     spawn_label(
                         row,
@@ -597,7 +651,7 @@ pub fn spawn_swarm_tab(
                             }
                         },
                         d.font_xs,
-                        UiPalette::POLLEN_RED,
+                        bss_readable_accent(UiPalette::POLLEN_RED),
                     );
                     spawn_label(
                         row,
@@ -614,7 +668,7 @@ pub fn spawn_swarm_tab(
                             ),
                         },
                         d.font_xs,
-                        UiPalette::ACCENT_GOLD,
+                        bss_readable_accent(UiPalette::ACCENT_GOLD),
                     );
                     spawn_label(
                         row,
@@ -633,7 +687,7 @@ pub fn spawn_swarm_tab(
                             ),
                         },
                         d.font_xs,
-                        UiPalette::TEXT_MUTED,
+                        UiPalette::BSS_TEXT_MUTED,
                     );
                 });
 
@@ -652,13 +706,16 @@ pub fn spawn_swarm_tab(
                         (PollenColor::Red, stats.red_mult, pick(lang, "Красная", "Red")),
                     ] {
                         let expanded = ui.expanded_pollen_color == Some(col);
-                        let c = pollen_color_ui(col);
-                        spawn_badge(
+                        let fg = if col == PollenColor::White {
+                            UiPalette::BSS_TEXT_DARK
+                        } else {
+                            bss_readable_accent(pollen_color_ui(col))
+                        };
+                        spawn_bss_pill(
                             mults,
                             format!("{lbl}: x{:.2}", val),
-                            UiPalette::PANEL_SUBTLE,
-                            c,
-                            c,
+                            UiPalette::BSS_CARD_SUBTLE,
+                            fg,
                             11.5,
                         );
                         spawn_action_button(
@@ -670,9 +727,9 @@ pub fn spawn_swarm_tab(
                                 pick(lang, "Детали [+]", "Details [+]")
                             },
                             if expanded {
-                                BtnVariant::Buy
+                                BtnVariant::BssBuyGold
                             } else {
-                                BtnVariant::Ghost
+                                BtnVariant::BssLight
                             },
                             11.0,
                             7.0,
@@ -687,6 +744,11 @@ pub fn spawn_swarm_tab(
                     .and_then(|m| m.get(&exp_col))
                 {
                     let (title, title_col) = pollen_color_title(exp_col, lang);
+                    let readable_title = if exp_col == PollenColor::White {
+                        UiPalette::BSS_TEXT_DARK
+                    } else {
+                        bss_readable_accent(title_col)
+                    };
                     st_card
                         .spawn((
                             Node {
@@ -698,8 +760,8 @@ pub fn spawn_swarm_tab(
                                 border_radius: BorderRadius::all(Val::Px(8.0)),
                                 ..default()
                             },
-                            BackgroundColor(UiPalette::PANEL_SUBTLE),
-                            BorderColor::all(UiPalette::BORDER_WOOD),
+                            BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                            BorderColor::all(UiPalette::BSS_CARD_BORDER),
                         ))
                         .with_children(|box_node| {
                             spawn_label(
@@ -726,44 +788,44 @@ pub fn spawn_swarm_tab(
                                         }
                                     ),
                                 },
+                                THEME.ui_design.font_xs,
+                                readable_title,
+                            );
+                            for cat in &bd.categories {
+                                spawn_label(
+                                    box_node,
+                                    match lang {
+                                        AppLanguage::Ru => format!(
+                                            "  {} -> x{:.2} (кап x{:.1})",
+                                            cat.label, cat.mult, cat.cap
+                                        ),
+                                        AppLanguage::En => format!(
+                                            "  {} -> x{:.2} (cap x{:.1})",
+                                            cat.label, cat.mult, cat.cap
+                                        ),
+                                    },
                                     THEME.ui_design.font_xs,
-                                    title_col,
+                                    UiPalette::BSS_TEXT_DARK,
                                 );
-                                for cat in &bd.categories {
+                                for part in &cat.parts {
                                     spawn_label(
                                         box_node,
-                                        match lang {
-                                            AppLanguage::Ru => format!(
-                                                "  {} -> x{:.2} (кап x{:.1})",
-                                                cat.label, cat.mult, cat.cap
-                                            ),
-                                            AppLanguage::En => format!(
-                                                "  {} -> x{:.2} (cap x{:.1})",
-                                                cat.label, cat.mult, cat.cap
-                                            ),
-                                        },
+                                        format!(
+                                            "    +{}% ({})",
+                                            format_num_ui(part.bonus * 100.0, lang),
+                                            part.label
+                                        ),
                                         THEME.ui_design.font_xs,
-                                        UiPalette::ACCENT_GOLD,
+                                        UiPalette::BSS_TEXT_MUTED,
                                     );
-                                    for part in &cat.parts {
-                                        spawn_label(
-                                            box_node,
-                                            format!(
-                                                "    +{}% ({})",
-                                                format_num_ui(part.bonus * 100.0, lang),
-                                                part.label
-                                            ),
-                                            THEME.ui_design.font_xs,
-                                            UiPalette::TEXT_MUTED,
-                                        );
-                                    }
                                 }
-                            });
-                    }
+                            }
+                        });
                 }
-            });
+            }
+        });
 
-    // 5. Яйца пчёл (магазин + инвентарь)
+    // 5. Яйца пчёл (магазин + инкубатор)
     parent
         .spawn((
             Node {
@@ -771,19 +833,19 @@ pub fn spawn_swarm_tab(
                 padding: UiRect::all(Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|eggs_card| {
             spawn_label(
                 eggs_card,
                 pick(lang, "Яйца пчёл и инкубатор", "Bee Eggs & Incubator"),
                 THEME.ui_design.font_body,
-                UiPalette::ACCENT_GOLD,
+                UiPalette::BSS_TEXT_DARK,
             );
             spawn_label(
                 eggs_card,
@@ -793,7 +855,7 @@ pub fn spawn_swarm_tab(
                     "Shop sells Basic Egg only. Higher eggs hatch for free when earned from drops or milestones.",
                 ),
                 THEME.ui_design.font_xs,
-                UiPalette::TEXT_MUTED,
+                UiPalette::BSS_TEXT_MUTED,
             );
             let can_place_egg = (save.bees.len() as u32) < save.hive_slots
                 || (ui.replace_selected_slot && ui.selected_bee_uid.is_some());
@@ -804,6 +866,17 @@ pub fn spawn_swarm_tab(
                     continue;
                 }
                 let price = get_egg_price(catalog, save, egg.id);
+                let egg_accent = parse_theme_color_or(&egg.accent_color, UiPalette::ACCENT_GOLD);
+                let egg_primary = if is_basic {
+                    THEME.ui.cream_text
+                } else {
+                    egg_accent
+                };
+                let egg_stripe = if is_basic {
+                    egg_accent
+                } else {
+                    UiPalette::ACCENT_GOLD
+                };
                 eggs_card
                     .spawn((
                         Node {
@@ -812,31 +885,22 @@ pub fn spawn_swarm_tab(
                             justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
                             flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(8.0),
                             row_gap: Val::Px(6.0),
                             border: UiRect::all(Val::Px(1.5)),
                             border_radius: BorderRadius::all(Val::Px(8.0)),
                             ..default()
                         },
-                        BackgroundColor(UiPalette::PANEL_SUBTLE),
-                        BorderColor::all(UiPalette::BORDER_WOOD),
+                        BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                        BorderColor::all(UiPalette::BSS_CARD_BORDER),
                     ))
                     .with_children(|row| {
-                        let egg_accent =
-                            parse_theme_color_or(&egg.accent_color, UiPalette::ACCENT_GOLD);
-                        let egg_primary = if is_basic {
-                            THEME.ui.cream_text
-                        } else {
-                            egg_accent
-                        };
-                        let egg_stripe = if is_basic {
-                            egg_accent
-                        } else {
-                            UiPalette::ACCENT_GOLD
-                        };
                         row.spawn(Node {
                             column_gap: Val::Px(8.0),
                             align_items: AlignItems::Center,
-                            max_width: Val::Px(420.0),
+                            flex_grow: 1.0,
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
                             ..default()
                         })
                         .with_children(|left| {
@@ -863,6 +927,7 @@ pub fn spawn_swarm_tab(
                                 flex_direction: FlexDirection::Column,
                                 row_gap: Val::Px(2.0),
                                 flex_shrink: 1.0,
+                                min_width: Val::Px(0.0),
                                 ..default()
                             })
                             .with_children(|info| {
@@ -881,18 +946,19 @@ pub fn spawn_swarm_tab(
                                         ),
                                     },
                                     THEME.ui_design.font_sm,
-                                    egg_accent,
+                                    bss_readable_accent(egg_accent),
                                 );
                                 spawn_label(
                                     info,
                                     egg_description(catalog, egg.id, lang),
                                     THEME.ui_design.font_xs,
-                                    UiPalette::TEXT_MUTED,
+                                    UiPalette::BSS_TEXT_MUTED,
                                 );
                             });
                         });
                         row.spawn(Node {
                             column_gap: Val::Px(6.0),
+                            flex_shrink: 0.0,
                             ..default()
                         })
                         .with_children(|btns| {
@@ -927,7 +993,7 @@ pub fn spawn_swarm_tab(
                                         }
                                     },
                                     if can_place_egg && save.honey >= price {
-                                        BtnVariant::Buy
+                                        BtnVariant::BssBuyGold
                                     } else {
                                         BtnVariant::Disabled
                                     },
@@ -949,19 +1015,19 @@ pub fn spawn_swarm_tab(
                 padding: UiRect::all(Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|ev_card| {
             spawn_label(
                 ev_card,
                 pick(lang, "Ивентовые пчёлы (Палатка за билеты)", "Event Bees (Ticket Tent)"),
                 13.5,
-                UiPalette::ACCENT_MYTHIC,
+                bss_readable_accent(UiPalette::ACCENT_MYTHIC),
             );
             let purchased = save.purchased_event_bees.as_deref().unwrap_or(&[]);
             let can_place = (save.bees.len() as u32) < save.hive_slots
@@ -980,27 +1046,35 @@ pub fn spawn_swarm_tab(
                             justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
                             flex_wrap: FlexWrap::Wrap,
+                            column_gap: Val::Px(8.0),
                             row_gap: Val::Px(6.0),
                             border: UiRect::all(Val::Px(1.5)),
                             border_radius: BorderRadius::all(Val::Px(8.0)),
                             ..default()
                         },
-                        BackgroundColor(UiPalette::PANEL_SUBTLE),
-                        BorderColor::all(UiPalette::BORDER_WOOD),
+                        BackgroundColor(if in_hive {
+                            UiPalette::BSS_CARD_ACTIVE
+                        } else {
+                            UiPalette::BSS_CARD_SUBTLE
+                        }),
+                        BorderColor::all(UiPalette::BSS_CARD_BORDER),
                     ))
                     .with_children(|row| {
                         row.spawn(Node {
-                            column_gap: Val::Px(10.0),
+                            column_gap: Val::Px(8.0),
                             align_items: AlignItems::Center,
-                            max_width: Val::Px(460.0),
+                            flex_grow: 1.0,
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
                             ..default()
                         })
                         .with_children(|left| {
-                            spawn_bee_portrait(left, sp, false, 44.0);
+                            spawn_bee_portrait(left, sp, false, 42.0);
                             left.spawn(Node {
                                 flex_direction: FlexDirection::Column,
-                                row_gap: Val::Px(2.0),
+                                row_gap: Val::Px(3.0),
                                 flex_shrink: 1.0,
+                                min_width: Val::Px(0.0),
                                 ..default()
                             })
                             .with_children(|info| {
@@ -1012,10 +1086,10 @@ pub fn spawn_swarm_tab(
                                         bee_ability_name(catalog, sp.id, lang)
                                     ),
                                     12.5,
-                                    parse_theme_color_or(
+                                    bss_readable_accent(parse_theme_color_or(
                                         &sp.accent_color,
                                         UiPalette::ACCENT_MYTHIC,
-                                    ),
+                                    )),
                                 );
                                 spawn_ability_token_chips(
                                     info,
@@ -1039,17 +1113,16 @@ pub fn spawn_swarm_tab(
                                         ),
                                     },
                                     11.0,
-                                    UiPalette::TEXT_MUTED,
+                                    UiPalette::BSS_TEXT_MUTED,
                                 );
                             });
                         });
                         if in_hive {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 row,
                                 pick(lang, "В УЛЬЕ", "IN HIVE"),
-                                UiPalette::CARD_SUCCESS,
-                                UiPalette::BORDER_GREEN,
-                                UiPalette::ACCENT_GREEN,
+                                UiPalette::BSS_CARD_ACTIVE,
+                                UiPalette::BSS_TEXT_DARK,
                                 11.0,
                             );
                         } else if unlocked {
@@ -1069,6 +1142,7 @@ pub fn spawn_swarm_tab(
                         } else {
                             row.spawn(Node {
                                 column_gap: Val::Px(6.0),
+                                flex_shrink: 0.0,
                                 ..default()
                             })
                             .with_children(|btns| {
@@ -1086,7 +1160,7 @@ pub fn spawn_swarm_tab(
                                         ),
                                     },
                                     if can_place && save.tickets >= offer.ticket_cost {
-                                        BtnVariant::Buy
+                                        BtnVariant::BssBuyGold
                                     } else {
                                         BtnVariant::Disabled
                                     },
@@ -1128,12 +1202,12 @@ pub fn spawn_swarm_tab(
                 padding: UiRect::all(Val::Px(10.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|treats_card| {
             let treats_cnt = get_item_count(catalog, save, ItemId::Treat);
@@ -1161,8 +1235,8 @@ pub fn spawn_swarm_tab(
                                 format_num_ui(catalog.constants.treat_cost_honey, lang)
                             ),
                         },
-                        13.5,
-                        UiPalette::ACCENT_GOLD,
+                        13.0,
+                        UiPalette::BSS_TEXT_DARK,
                     );
                 });
             treats_card
@@ -1191,7 +1265,7 @@ pub fn spawn_swarm_tab(
                         if ui.treat_input_active {
                             BtnVariant::Info
                         } else {
-                            BtnVariant::Ghost
+                            BtnVariant::BssLight
                         },
                         11.5,
                         8.0,
@@ -1210,7 +1284,7 @@ pub fn spawn_swarm_tab(
                             row,
                             UiAction::AdjustCustomTreatAmount(delta),
                             label,
-                            BtnVariant::Ghost,
+                            BtnVariant::BssLight,
                             11.0,
                             6.0,
                             4.0,
@@ -1220,7 +1294,7 @@ pub fn spawn_swarm_tab(
                         row,
                         UiAction::SetMaxAffordableTreatAmount,
                         pick(lang, "Макс", "Max"),
-                        BtnVariant::Ghost,
+                        BtnVariant::BssLight,
                         11.0,
                         7.0,
                         4.0,
@@ -1250,7 +1324,7 @@ pub fn spawn_swarm_tab(
                             ),
                         },
                         if qty > 0 && save.honey >= custom_cost {
-                            BtnVariant::Buy
+                            BtnVariant::BssBuyGold
                         } else {
                             BtnVariant::Disabled
                         },
@@ -1272,7 +1346,7 @@ pub fn spawn_swarm_tab(
                             ),
                         },
                         if save.tickets >= catalog.constants.star_treat_cost_tickets {
-                            BtnVariant::Primary
+                            BtnVariant::BssMint
                         } else {
                             BtnVariant::Disabled
                         },
@@ -1307,14 +1381,14 @@ fn spawn_bee_inspector_card(
     let is_gifted = bee.gifted.unwrap_or(false);
     let rarity_col = rarity_color(sp.rarity);
     let card_bg = if is_gifted {
-        UiPalette::CARD_GOLD
+        UiPalette::BSS_CARD_GOLD
     } else {
-        rarity_card_bg(sp.rarity)
+        UiPalette::BSS_CARD_BG
     };
     let card_border = if is_gifted {
         UiPalette::BORDER_GOLD
     } else {
-        rarity_col
+        bss_readable_accent(rarity_col)
     };
 
     parent
@@ -1347,17 +1421,21 @@ fn spawn_bee_inspector_card(
                     column_gap: Val::Px(THEME.ui_design.space_3),
                     align_items: AlignItems::Center,
                     flex_grow: 1.0,
+                    flex_shrink: 1.0,
+                    min_width: Val::Px(0.0),
                     ..default()
                 })
                 .with_children(|left| {
-                    spawn_bee_portrait(left, sp, is_gifted, 58.0);
+                    spawn_bee_portrait(left, sp, is_gifted, 54.0);
                     left.spawn(Node {
                         flex_direction: FlexDirection::Column,
                         row_gap: Val::Px(4.0),
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
                         ..default()
                     })
                     .with_children(|title_col| {
-                        spawn_label_shadowed(
+                        spawn_label(
                             title_col,
                             match lang {
                                 AppLanguage::Ru => {
@@ -1368,7 +1446,7 @@ fn spawn_bee_inspector_card(
                                 }
                             },
                             THEME.ui_design.font_subtitle,
-                            parse_theme_color_or(&sp.accent_color, rarity_col),
+                            bss_readable_accent(parse_theme_color_or(&sp.accent_color, rarity_col)),
                         );
                         title_col
                             .spawn(Node {
@@ -1378,32 +1456,29 @@ fn spawn_bee_inspector_card(
                                 ..default()
                             })
                             .with_children(|badges| {
-                                spawn_badge(
+                                spawn_bss_pill(
                                     badges,
                                     rarity_short_label(sp.rarity, lang),
-                                    UiPalette::PANEL_SUBTLE,
-                                    rarity_col,
-                                    rarity_col,
+                                    UiPalette::BSS_CARD_SUBTLE,
+                                    bss_readable_accent(rarity_col),
                                     THEME.ui_design.font_xs,
                                 );
                                 let bee_col = bee_color_ui(sp.color);
-                                spawn_badge(
+                                spawn_bss_pill(
                                     badges,
                                     bee_color_label(sp.color, lang),
-                                    UiPalette::PANEL_SUBTLE,
-                                    bee_col,
-                                    bee_col,
+                                    UiPalette::BSS_CARD_SUBTLE,
+                                    bss_readable_accent(bee_col),
                                     THEME.ui_design.font_xs,
                                 );
-                                spawn_badge(
+                                spawn_bss_pill(
                                     badges,
                                     match lang {
                                         AppLanguage::Ru => format!("Сила x{power_mult:.2}"),
                                         AppLanguage::En => format!("Power x{power_mult:.2}"),
                                     },
-                                    UiPalette::PANEL_HEADER,
-                                    UiPalette::BORDER_WOOD,
-                                    UiPalette::ACCENT_GOLD,
+                                    UiPalette::BSS_CARD_GOLD,
+                                    UiPalette::BSS_TEXT_DARK,
                                     THEME.ui_design.font_xs,
                                 );
                             });
@@ -1412,6 +1487,7 @@ fn spawn_bee_inspector_card(
 
                 hdr.spawn(Node {
                     column_gap: Val::Px(6.0),
+                    flex_shrink: 0.0,
                     ..default()
                 })
                 .with_children(|btns| {
@@ -1428,7 +1504,7 @@ fn spawn_bee_inspector_card(
                         btns,
                         UiAction::SelectBee(None),
                         pick(lang, "Закрыть", "Close"),
-                        BtnVariant::Ghost,
+                        BtnVariant::BssLight,
                         THEME.ui_design.font_xs,
                         10.0,
                         5.0,
@@ -1436,7 +1512,7 @@ fn spawn_bee_inspector_card(
                 });
             });
 
-            // 3 ключевые характеристики крупно
+            // 3 ключевые характеристики крупно (тёмные тайлы на светлой карточке)
             let detailed = get_bee_detailed_stats(catalog, save, bee, None, 0.0);
             if let Some(ref d_stats) = detailed {
                 insp.spawn(Node {
@@ -1486,7 +1562,7 @@ fn spawn_bee_inspector_card(
                         bee_ability_name(catalog, sp.id, lang)
                     ),
                     THEME.ui_design.font_sm,
-                    UiPalette::TEXT,
+                    UiPalette::BSS_TEXT_DARK,
                 );
                 spawn_action_button(
                     det_row,
@@ -1496,7 +1572,7 @@ fn spawn_bee_inspector_card(
                     } else {
                         pick(lang, "Подробнее...", "More Details...")
                     },
-                    BtnVariant::Ghost,
+                    BtnVariant::BssLight,
                     THEME.ui_design.font_xs,
                     10.0,
                     4.0,
@@ -1514,8 +1590,8 @@ fn spawn_bee_inspector_card(
                         border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
                         ..default()
                     },
-                    BackgroundColor(UiPalette::PANEL_SUBTLE),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
+                    BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                    BorderColor::all(UiPalette::BSS_CARD_BORDER),
                 ))
                 .with_children(|det| {
                     if let Some(ref d_stats) = detailed {
@@ -1540,20 +1616,20 @@ fn spawn_bee_inspector_card(
                                 ),
                             },
                             THEME.ui_design.font_xs,
-                            UiPalette::TEXT,
+                            UiPalette::BSS_TEXT_DARK,
                         );
                     }
                     spawn_label(
                         det,
                         bee_description(catalog, sp.id, lang),
                         THEME.ui_design.font_sm,
-                        UiPalette::TEXT_MUTED,
+                        UiPalette::BSS_TEXT_MUTED,
                     );
                     spawn_label(
                         det,
                         bee_ability_desc(catalog, sp.id, lang),
                         THEME.ui_design.font_sm,
-                        UiPalette::TEXT,
+                        UiPalette::BSS_TEXT_DARK,
                     );
                     spawn_label(
                         det,
@@ -1579,48 +1655,44 @@ fn spawn_bee_inspector_card(
                         },
                         THEME.ui_design.font_xs,
                         if is_gifted {
-                            UiPalette::ACCENT_GOLD
+                            bss_readable_accent(UiPalette::ACCENT_GOLD)
                         } else {
-                            UiPalette::TEXT_MUTED
+                            UiPalette::BSS_TEXT_MUTED
                         },
                     );
                 });
             }
 
-            // XP и кормление
+            // XP и кормление (кораллово-лаймовая полоса BSS)
             if bee.level < catalog.constants.max_bee_level && next_xp.is_finite() {
-                spawn_label(
-                    insp,
-                    match lang {
-                        AppLanguage::Ru => format!(
-                            "Опыт: {} / {} (До след. ур. нужно {} лак.)",
-                            format_num_ui(cur_xp, lang),
-                            format_num_ui(next_xp, lang),
-                            need_treats
-                        ),
-                        AppLanguage::En => format!(
-                            "XP: {} / {} (Next Lv needs {} Treats)",
-                            format_num_ui(cur_xp, lang),
-                            format_num_ui(next_xp, lang),
-                            need_treats
-                        ),
-                    },
-                    11.5,
-                    UiPalette::TEXT_MUTED,
-                );
-                spawn_progress_bar(
+                let xp_label = match lang {
+                    AppLanguage::Ru => format!(
+                        "Опыт: {} / {} (Нужно {} лак.)",
+                        format_num_ui(cur_xp, lang),
+                        format_num_ui(next_xp, lang),
+                        need_treats
+                    ),
+                    AppLanguage::En => format!(
+                        "XP: {} / {} (Next Lv: {} Treats)",
+                        format_num_ui(cur_xp, lang),
+                        format_num_ui(next_xp, lang),
+                        need_treats
+                    ),
+                };
+                spawn_bss_progress_bar(
                     insp,
                     (cur_xp / next_xp.max(1.0)) as f32,
-                    7.0,
-                    UiPalette::ACCENT_GREEN,
-                    UiPalette::PANEL_HEADER,
+                    22.0,
+                    xp_label,
+                    11.5,
                 );
             } else {
-                spawn_label(
+                spawn_bss_pill(
                     insp,
                     pick(lang, "ДОСТИГНУТ МАКС. УРОВЕНЬ", "MAX LEVEL REACHED"),
+                    UiPalette::BSS_CARD_GOLD,
+                    UiPalette::BSS_TEXT_DARK,
                     12.0,
-                    UiPalette::ACCENT_GOLD,
                 );
             }
 
@@ -1666,7 +1738,7 @@ fn spawn_bee_inspector_card(
                         AppLanguage::En => format!("Next Lv ({need_treats})"),
                     },
                     if can_lvl && need_treats > 0 && treats_owned >= need_treats {
-                        BtnVariant::Buy
+                        BtnVariant::BssBuyGold
                     } else {
                         BtnVariant::Disabled
                     },
@@ -1683,7 +1755,7 @@ fn spawn_bee_inspector_card(
                             AppLanguage::En => format!("Star Treat ({star_owned})"),
                         },
                         if star_owned >= 1 {
-                            BtnVariant::Buy
+                            BtnVariant::BssBuyGold
                         } else {
                             BtnVariant::Disabled
                         },
@@ -1734,7 +1806,7 @@ fn spawn_bee_inspector_card(
                         UiAction::TransformBeeJelly(bee.uid.clone(), JellyKind::StarJelly),
                         format!("{} ({sj_owned})", jelly_name(catalog, JellyKind::StarJelly, lang)),
                         if sj_owned >= 1 {
-                            BtnVariant::Buy
+                            BtnVariant::BssBuyGold
                         } else {
                             BtnVariant::Disabled
                         },
@@ -1754,8 +1826,8 @@ fn spawn_bee_inspector_card(
                         border_radius: BorderRadius::all(Val::Px(8.0)),
                         ..default()
                     },
-                    BackgroundColor(UiPalette::PANEL_SUBTLE),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
+                    BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                    BorderColor::all(UiPalette::BSS_CARD_BORDER),
                 ))
                 .with_children(|auto_box| {
                     let auto_cnt = match ui.auto_jelly_kind {
@@ -1796,17 +1868,16 @@ fn spawn_bee_inspector_card(
                                     }
                                 },
                                 12.0,
-                                UiPalette::ACCENT_GOLD,
+                                UiPalette::BSS_TEXT_DARK,
                             );
-                            spawn_badge(
+                            spawn_bss_pill(
                                 hdr,
                                 match lang {
                                     AppLanguage::Ru => format!("Доступно: {auto_cnt}"),
                                     AppLanguage::En => format!("Avail: {auto_cnt}"),
                                 },
-                                UiPalette::CARD_BG,
-                                UiPalette::BORDER_WOOD,
-                                UiPalette::TEXT_MUTED,
+                                UiPalette::BSS_CARD_BG,
+                                UiPalette::BSS_TEXT_MUTED,
                                 10.5,
                             );
                         });
@@ -1831,7 +1902,7 @@ fn spawn_bee_inspector_card(
                                 if ui.auto_jelly_kind == JellyKind::RoyalJelly {
                                     BtnVariant::Info
                                 } else {
-                                    BtnVariant::Ghost
+                                    BtnVariant::BssLight
                                 },
                                 10.5,
                                 7.0,
@@ -1845,9 +1916,9 @@ fn spawn_bee_inspector_card(
                                     AppLanguage::En => format!("Star ({sj_owned})"),
                                 },
                                 if ui.auto_jelly_kind == JellyKind::StarJelly {
-                                    BtnVariant::Buy
+                                    BtnVariant::BssBuyGold
                                 } else {
-                                    BtnVariant::Ghost
+                                    BtnVariant::BssLight
                                 },
                                 10.5,
                                 7.0,
@@ -1857,7 +1928,7 @@ fn spawn_bee_inspector_card(
                                 cfg_row,
                                 pick(lang, "Макс:", "Max:"),
                                 10.5,
-                                UiPalette::TEXT_MUTED,
+                                UiPalette::BSS_TEXT_MUTED,
                             );
                             for (limit, label) in [
                                 (10u64, "10"),
@@ -1871,9 +1942,9 @@ fn spawn_bee_inspector_card(
                                     UiAction::SetAutoJellyMaxAttempts(limit),
                                     label,
                                     if ui.auto_jelly_max_attempts == limit {
-                                        BtnVariant::Buy
+                                        BtnVariant::BssBuyGold
                                     } else {
-                                        BtnVariant::Ghost
+                                        BtnVariant::BssLight
                                     },
                                     10.5,
                                     6.0,
@@ -1891,7 +1962,7 @@ fn spawn_bee_inspector_card(
                                 if ui.auto_jelly_require_gifted {
                                     BtnVariant::Primary
                                 } else {
-                                    BtnVariant::Ghost
+                                    BtnVariant::BssLight
                                 },
                                 10.5,
                                 7.0,
@@ -1923,9 +1994,9 @@ fn spawn_bee_inspector_card(
                                     UiAction::SetAutoJellyTarget(tgt),
                                     auto_jelly_preset_label(preset, lang),
                                     if ui.auto_jelly_target == tgt {
-                                        BtnVariant::Buy
+                                        BtnVariant::BssBuyGold
                                     } else {
-                                        BtnVariant::Ghost
+                                        BtnVariant::BssLight
                                     },
                                     10.5,
                                     6.0,
@@ -1945,7 +2016,7 @@ fn spawn_bee_inspector_card(
                                 if is_species_tgt || ui.auto_jelly_species_picker_open {
                                     BtnVariant::Info
                                 } else {
-                                    BtnVariant::Ghost
+                                    BtnVariant::BssLight
                                 },
                                 THEME.ui_design.font_xs,
                                 7.0,
@@ -1967,8 +2038,8 @@ fn spawn_bee_inspector_card(
                                     border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
                                     ..default()
                                 },
-                                BackgroundColor(UiPalette::CARD_BG),
-                                BorderColor::all(UiPalette::BORDER_WOOD),
+                                BackgroundColor(UiPalette::BSS_CARD_BG),
+                                BorderColor::all(UiPalette::BSS_CARD_BORDER),
                             ))
                             .with_children(|grid| {
                                 for candidate in &catalog.regular_bee_species_list {
@@ -1989,11 +2060,11 @@ fn spawn_bee_inspector_card(
                                             rarity_short_label(candidate.rarity, lang)
                                         ),
                                         if is_selected {
-                                            BtnVariant::Buy
+                                            BtnVariant::BssBuyGold
                                         } else if has_gifted {
-                                            BtnVariant::Ghost
+                                            BtnVariant::BssLight
                                         } else {
-                                            BtnVariant::Primary
+                                            BtnVariant::BssMint
                                         },
                                         THEME.ui_design.font_xs,
                                         6.0,
@@ -2045,19 +2116,19 @@ fn spawn_bee_inspector_card(
                     if let Some(ref rep) = ui.auto_jelly_report {
                         if rep.bee_uid == bee.uid {
                             let res = &rep.result;
-                            let (status_lbl, card_bg, card_border, title_col) = if res.matched {
+                            let (status_lbl, rep_bg, rep_border, title_col) = if res.matched {
                                 (
                                     pick(lang, "ЦЕЛЬ ПОЙМАНА!", "MATCHED TARGET!"),
-                                    UiPalette::CARD_SUCCESS,
+                                    UiPalette::BSS_CARD_ACTIVE,
                                     UiPalette::BORDER_GREEN,
-                                    UiPalette::ACCENT_GREEN,
+                                    bss_readable_accent(UiPalette::ACCENT_GREEN),
                                 )
                             } else {
                                 (
                                     pick(lang, "ЛИМИТ / ЗАПАС ИСЧЕРПАН", "BUDGET / STOCK ENDED"),
-                                    UiPalette::CARD_DANGER,
+                                    Color::srgb_u8(0xFE, 0xE2, 0xE2),
                                     UiPalette::BORDER_RED,
-                                    UiPalette::ACCENT_GOLD,
+                                    bss_readable_accent(UiPalette::ACCENT_RED),
                                 )
                             };
                             let after_name = res
@@ -2092,8 +2163,8 @@ fn spawn_bee_inspector_card(
                                         border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
                                         ..default()
                                     },
-                                    BackgroundColor(card_bg),
-                                    BorderColor::all(card_border),
+                                    BackgroundColor(rep_bg),
+                                    BorderColor::all(rep_border),
                                 ))
                                 .with_children(|rep_card| {
                                     rep_card
@@ -2137,7 +2208,7 @@ fn spawn_bee_inspector_card(
                                                     ),
                                                 },
                                                 10.5,
-                                                UiPalette::TEXT_MUTED,
+                                                UiPalette::BSS_TEXT_MUTED,
                                             );
                                         });
 
@@ -2151,7 +2222,7 @@ fn spawn_bee_inspector_card(
                                             after_gifted
                                         ),
                                         11.5,
-                                        UiPalette::TEXT,
+                                        UiPalette::BSS_TEXT_DARK,
                                     );
 
                                     // Rarity distribution summary
@@ -2169,24 +2240,23 @@ fn spawn_bee_inspector_card(
                                                 RarityTier::Legendary,
                                                 RarityTier::Mythic,
                                             ] {
-                                                let col = rarity_color(tier);
+                                                let col = bss_readable_accent(rarity_color(tier));
                                                 let cnt = res.rarity_counts.get(&tier).copied().unwrap_or(0);
                                                 if cnt > 0 {
-                                                    spawn_badge(
+                                                    spawn_bss_pill(
                                                         dist,
                                                         format!(
                                                             "{}: {cnt}",
                                                             rarity_short_label(tier, lang)
                                                         ),
-                                                        UiPalette::PANEL_SUBTLE,
-                                                        col,
+                                                        UiPalette::BSS_CARD_BG,
                                                         col,
                                                         THEME.ui_design.font_xs,
                                                     );
                                                 }
                                             }
                                             if res.gifted_rolls > 0 {
-                                                spawn_badge(
+                                                spawn_bss_pill(
                                                     dist,
                                                     match lang {
                                                         AppLanguage::Ru => {
@@ -2196,9 +2266,8 @@ fn spawn_bee_inspector_card(
                                                             format!("Gifted: {}", res.gifted_rolls)
                                                         }
                                                     },
-                                                    UiPalette::CARD_GOLD,
-                                                    UiPalette::BORDER_GOLD,
-                                                    UiPalette::ACCENT_GOLD,
+                                                    UiPalette::BSS_CARD_GOLD,
+                                                    UiPalette::BSS_TEXT_DARK,
                                                     THEME.ui_design.font_xs,
                                                 );
                                             }
@@ -2230,7 +2299,7 @@ fn spawn_bee_inspector_card(
                                                 }
                                             },
                                             THEME.ui_design.font_xs,
-                                            UiPalette::TEXT_MUTED,
+                                            UiPalette::BSS_TEXT_MUTED,
                                         );
                                     }
                                 });
@@ -2240,7 +2309,12 @@ fn spawn_bee_inspector_card(
             }
 
             if let Some(ref fb) = ui.inspector_feedback {
-                spawn_label(insp, fb, THEME.ui_design.font_sm, UiPalette::ACCENT_GREEN);
+                spawn_label(
+                    insp,
+                    fb,
+                    THEME.ui_design.font_sm,
+                    bss_readable_accent(UiPalette::ACCENT_GREEN),
+                );
             }
         });
 }
@@ -2263,12 +2337,12 @@ pub fn spawn_bee_index_tab(
                 padding: UiRect::all(Val::Px(12.0)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(8.0),
-                border: UiRect::all(Val::Px(2.0)),
+                border: UiRect::all(Val::Px(1.5)),
                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_GOLD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|hdr_card| {
             hdr_card
@@ -2285,24 +2359,24 @@ pub fn spawn_bee_index_tab(
                         top,
                         match lang {
                             AppLanguage::Ru => format!(
-                                "Индекс пчёл | Виды: {}/{} | Активные одар. бонусы: {}/{}",
+                                "Индекс пчёл | Виды: {}/{} | Одар. бонусы: {}/{}",
                                 summary.discovered_count,
                                 summary.total_species,
                                 summary.gifted_unique_count,
                                 summary.total_species
                             ),
                             AppLanguage::En => format!(
-                                "Bee Index | Species: {}/{} | Active Gifted Bonuses: {}/{}",
+                                "Bee Index | Species: {}/{} | Gifted Bonuses: {}/{}",
                                 summary.discovered_count,
                                 summary.total_species,
                                 summary.gifted_unique_count,
                                 summary.total_species
                             ),
                         },
-                        14.0,
-                        UiPalette::ACCENT_GOLD,
+                        13.5,
+                        UiPalette::BSS_TEXT_DARK,
                     );
-                    spawn_badge(
+                    spawn_bss_pill(
                         top,
                         match lang {
                             AppLanguage::Ru => format!(
@@ -2314,9 +2388,8 @@ pub fn spawn_bee_index_tab(
                                 gifted.swarm_unique_gather_bonus * 100.0
                             ),
                         },
-                        UiPalette::CARD_SUCCESS,
-                        UiPalette::BORDER_GREEN,
-                        UiPalette::ACCENT_GREEN,
+                        UiPalette::BSS_CARD_ACTIVE,
+                        UiPalette::BSS_TEXT_DARK,
                         11.0,
                     );
                 });
@@ -2344,9 +2417,9 @@ pub fn spawn_bee_index_tab(
                 },
                 11.0,
                 if summary.duplicate_gifted_bees_count > 0 {
-                    UiPalette::ACCENT_GOLD
+                    bss_readable_accent(UiPalette::ACCENT_GOLD)
                 } else {
-                    UiPalette::TEXT_MUTED
+                    UiPalette::BSS_TEXT_MUTED
                 },
             );
 
@@ -2377,9 +2450,9 @@ pub fn spawn_bee_index_tab(
                             UiAction::SetBeeIndexFilter(flt),
                             lbl,
                             if ui.bee_index_filter == flt {
-                                BtnVariant::Buy
+                                BtnVariant::BssBuyGold
                             } else {
-                                BtnVariant::Ghost
+                                BtnVariant::BssLight
                             },
                             11.0,
                             8.0,
@@ -2404,7 +2477,7 @@ pub fn spawn_bee_index_tab(
                         if ui.bee_index_rarity_filter.is_none() {
                             BtnVariant::Info
                         } else {
-                            BtnVariant::Ghost
+                            BtnVariant::BssLight
                         },
                         THEME.ui_design.font_xs,
                         8.0,
@@ -2425,7 +2498,7 @@ pub fn spawn_bee_index_tab(
                             if ui.bee_index_rarity_filter == Some(rar) {
                                 BtnVariant::Info
                             } else {
-                                BtnVariant::Ghost
+                                BtnVariant::BssLight
                             },
                             THEME.ui_design.font_xs,
                             8.0,
@@ -2464,8 +2537,8 @@ pub fn spawn_bee_index_tab(
                     border_radius: BorderRadius::all(Val::Px(8.0)),
                     ..default()
                 },
-                BackgroundColor(UiPalette::CARD_BG),
-                BorderColor::all(UiPalette::BORDER_WOOD),
+                BackgroundColor(UiPalette::BSS_CARD_BG),
+                BorderColor::all(UiPalette::BSS_CARD_BORDER),
             ))
             .with_children(|empty| {
                 spawn_label(
@@ -2476,7 +2549,7 @@ pub fn spawn_bee_index_tab(
                         "No bee species match the selected filters.",
                     ),
                     12.5,
-                    UiPalette::TEXT_MUTED,
+                    UiPalette::BSS_TEXT_MUTED,
                 );
             });
         return;
@@ -2489,12 +2562,12 @@ pub fn spawn_bee_index_tab(
         let border_col = if entry.gifted_bonus_active {
             UiPalette::BORDER_GOLD
         } else {
-            rarity_col
+            bss_readable_accent(rarity_col)
         };
         let card_bg = if entry.gifted_bonus_active {
-            UiPalette::CARD_GOLD
+            UiPalette::BSS_CARD_GOLD
         } else {
-            rarity_card_bg(sp.rarity)
+            UiPalette::BSS_CARD_BG
         };
 
         parent
@@ -2526,21 +2599,29 @@ pub fn spawn_bee_index_tab(
                     top.spawn(Node {
                         column_gap: Val::Px(THEME.ui_design.space_2),
                         align_items: AlignItems::Center,
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
                         ..default()
                     })
                     .with_children(|left| {
-                        spawn_bee_portrait(left, sp, entry.gifted_bonus_active, 52.0);
+                        spawn_bee_portrait(left, sp, entry.gifted_bonus_active, 48.0);
                         left.spawn(Node {
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(4.0),
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
                             ..default()
                         })
                         .with_children(|title_col| {
-                            spawn_label_shadowed(
+                            spawn_label(
                                 title_col,
                                 bee_name(catalog, sp.id, lang),
                                 THEME.ui_design.font_subtitle,
-                                parse_theme_color_or(&sp.accent_color, rarity_col),
+                                bss_readable_accent(parse_theme_color_or(
+                                    &sp.accent_color,
+                                    rarity_col,
+                                )),
                             );
                             title_col
                                 .spawn(Node {
@@ -2550,20 +2631,18 @@ pub fn spawn_bee_index_tab(
                                     ..default()
                                 })
                                 .with_children(|b_row| {
-                                    spawn_badge(
+                                    spawn_bss_pill(
                                         b_row,
                                         rarity_short_label(sp.rarity, lang),
-                                        UiPalette::PANEL_SUBTLE,
-                                        rarity_col,
-                                        rarity_col,
+                                        UiPalette::BSS_CARD_SUBTLE,
+                                        bss_readable_accent(rarity_col),
                                         THEME.ui_design.font_xs,
                                     );
-                                    spawn_badge(
+                                    spawn_bss_pill(
                                         b_row,
                                         bee_color_label(sp.color, lang),
-                                        UiPalette::PANEL_SUBTLE,
-                                        color_col,
-                                        color_col,
+                                        UiPalette::BSS_CARD_SUBTLE,
+                                        bss_readable_accent(color_col),
                                         THEME.ui_design.font_xs,
                                     );
                                 });
@@ -2578,30 +2657,28 @@ pub fn spawn_bee_index_tab(
                     })
                     .with_children(|status_row| {
                         if entry.owned_count > 0 {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 status_row,
                                 match lang {
                                     AppLanguage::Ru => format!("В улье: x{}", entry.owned_count),
                                     AppLanguage::En => format!("In Hive: x{}", entry.owned_count),
                                 },
-                                UiPalette::CARD_SUCCESS,
-                                UiPalette::BORDER_GREEN,
-                                UiPalette::ACCENT_GREEN,
+                                UiPalette::BSS_CARD_ACTIVE,
+                                UiPalette::BSS_TEXT_DARK,
                                 THEME.ui_design.font_xs,
                             );
                         } else {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 status_row,
                                 pick(lang, "Нет в улье", "Not in Hive"),
-                                UiPalette::PANEL_SUBTLE,
-                                UiPalette::BORDER_WOOD,
-                                UiPalette::TEXT_MUTED,
+                                UiPalette::BSS_CARD_SUBTLE,
+                                UiPalette::BSS_TEXT_MUTED,
                                 THEME.ui_design.font_xs,
                             );
                         }
 
                         if entry.is_duplicate_gifted {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 status_row,
                                 match lang {
                                     AppLanguage::Ru => format!(
@@ -2609,31 +2686,28 @@ pub fn spawn_bee_index_tab(
                                         entry.gifted_count
                                     ),
                                     AppLanguage::En => format!(
-                                        "GIFTED x{} (Bonus ACTIVE ONCE)",
+                                        "GIFTED x{} (Bonus ONCE)",
                                         entry.gifted_count
                                     ),
                                 },
-                                UiPalette::CARD_GOLD,
-                                UiPalette::BORDER_GOLD,
-                                UiPalette::ACCENT_GOLD,
+                                UiPalette::BSS_CARD_GOLD,
+                                UiPalette::BSS_TEXT_DARK,
                                 THEME.ui_design.font_xs,
                             );
                         } else if entry.gifted_bonus_active {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 status_row,
                                 pick(lang, "ОДАР. БОНУС: АКТИВЕН (x1)", "GIFTED BONUS: ACTIVE (x1)"),
-                                UiPalette::CARD_SUCCESS,
-                                UiPalette::BORDER_GOLD,
-                                UiPalette::ACCENT_GOLD,
+                                UiPalette::BSS_CARD_ACTIVE,
+                                UiPalette::BSS_TEXT_DARK,
                                 THEME.ui_design.font_xs,
                             );
                         } else {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 status_row,
                                 pick(lang, "Одар. бонус: неактивен", "Gifted Bonus: Inactive"),
-                                UiPalette::PANEL_SUBTLE,
-                                UiPalette::BORDER_WOOD,
-                                UiPalette::TEXT_MUTED,
+                                UiPalette::BSS_CARD_SUBTLE,
+                                UiPalette::BSS_TEXT_MUTED,
                                 THEME.ui_design.font_xs,
                             );
                         }
@@ -2678,7 +2752,7 @@ pub fn spawn_bee_index_tab(
                         bee_flight_style(catalog, sp.id, lang)
                     ),
                     THEME.ui_design.font_sm,
-                    UiPalette::TEXT_MUTED,
+                    UiPalette::BSS_TEXT_MUTED,
                 );
 
                 spawn_label(
@@ -2696,7 +2770,7 @@ pub fn spawn_bee_index_tab(
                         ),
                     },
                     THEME.ui_design.font_sm,
-                    UiPalette::ACCENT_MYTHIC,
+                    bss_readable_accent(UiPalette::ACCENT_MYTHIC),
                 );
                 spawn_ability_token_chips(card, catalog, &sp.token_pool, false, lang);
 
@@ -2728,9 +2802,9 @@ pub fn spawn_bee_index_tab(
                     gifted_note,
                     THEME.ui_design.font_xs,
                     if entry.gifted_bonus_active {
-                        UiPalette::ACCENT_GOLD
+                        bss_readable_accent(UiPalette::ACCENT_GOLD)
                     } else {
-                        UiPalette::TEXT_MUTED
+                        UiPalette::BSS_TEXT_MUTED
                     },
                 );
             });

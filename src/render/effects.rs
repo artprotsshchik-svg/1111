@@ -12,9 +12,9 @@ use crate::theme::{parse_theme_color_or, THEME};
 
 use super::mesh_builder::ColorMeshBuilder;
 use super::types::{
-    sim_to_world_xz, BillboardSprite, ButterflyVfx, FloatingTextPriority, FloatingTextVfx,
-    FlyingOrbVfx, GameUpdateSet, HiveFlowOrbVfx, LightningArcVfx, ParticleVfx, ShockwaveVfx,
-    SwingArcVfx, SIM_TO_WORLD,
+    sim_to_world_xz, ButterflyVfx, FloatingTextPriority, FloatingTextVfx, FlyingOrbVfx,
+    GameUpdateSet, HiveFlowOrbVfx, LightningArcVfx, ParticleVfx, ShockwaveVfx, SwingArcVfx,
+    SIM_TO_WORLD,
 };
 
 const INK_DARK: Color = Color::srgb_u8(0x23, 0x17, 0x0F);
@@ -220,298 +220,303 @@ pub fn build_tool_zone_mesh(tool: &ToolDef, fill: Color, stroke: Color) -> Mesh 
     mb.build()
 }
 
-/// Строит объёмный значок жетона способности (`drawAbilityToken` L142–385) на вертикальной XY-плоскости для `BillboardSprite`.
+/// Строит объёмный двусторонний 3D-жетон способности для плавного вращения вокруг оси Y.
 pub fn build_ability_token_mesh(kind: AbilityKind, token_color: Color) -> Mesh {
     let mut mb = ColorMeshBuilder::new();
     let s = SIM_TO_WORLD;
 
-    // Внешняя скошенная плитка жетона + золотистая/перламутровая каёмка и тёмный колодец
+    // Внешняя скошенная плитка жетона + цветная каёмка (симметрична по Z)
     mb.push_beveled_box(
-        Vec3::new(0.0, 0.0, -0.05),
-        Vec3::new(40.0 * s, 40.0 * s, 0.08),
-        0.04,
+        Vec3::ZERO,
+        Vec3::new(40.0 * s, 40.0 * s, 0.06),
+        0.03,
         INK_DARK,
     );
     mb.push_beveled_box(
-        Vec3::new(0.0, 0.0, 0.0),
+        Vec3::ZERO,
         Vec3::new(36.0 * s, 36.0 * s, 0.10),
         0.04,
         token_color,
     );
-    mb.push_torus_arc(
-        Vec3::new(0.0, 0.0, 0.048),
-        16.2 * s,
-        1.7 * s,
-        0.0,
-        std::f32::consts::TAU,
-        24,
-        6,
-        0.0,
-        std::f32::consts::FRAC_PI_2,
-        0.0,
-        ColorMeshBuilder::mix_color(token_color, THEME.effects.token_rim_highlight, 0.65),
-    );
-    // Тёмный внутренний колодец иконки
-    mb.push_beveled_box(
-        Vec3::new(0.0, 0.0, 0.055),
-        Vec3::new(26.5 * s, 26.5 * s, 0.04),
-        0.025,
-        THEME.effects.token_inner_bg,
-    );
-    // Верхний блик
-    mb.push_beveled_box(
-        Vec3::new(0.0, 14.8 * s, 0.062),
-        Vec3::new(26.0 * s, 3.8 * s, 0.024),
-        0.012,
-        Color::srgba(1.0, 1.0, 1.0, 0.62),
-    );
 
-    let sym_z = 0.085;
-    match kind {
-        AbilityKind::Haste => {
-            let gold = Color::srgb_u8(0xFD, 0xE0, 0x47);
-            for ox in [-5.8 * s, 3.2 * s] {
-                mb.push_box(Vec3::new(ox, 3.4 * s, sym_z), Vec3::new(6.8 * s, 2.4 * s, 0.03), Color::WHITE);
-                mb.push_box(Vec3::new(ox + 2.4 * s, 0.0, sym_z + 0.01), Vec3::new(3.2 * s, 4.4 * s, 0.03), gold);
-                mb.push_box(Vec3::new(ox, -3.4 * s, sym_z), Vec3::new(6.8 * s, 2.4 * s, 0.03), Color::WHITE);
+    for &side_sign in &[1.0_f32, -1.0_f32] {
+        mb.push_torus_arc(
+            Vec3::new(0.0, 0.0, side_sign * 0.048),
+            16.2 * s,
+            1.7 * s,
+            0.0,
+            std::f32::consts::TAU,
+            24,
+            6,
+            0.0,
+            std::f32::consts::FRAC_PI_2,
+            0.0,
+            ColorMeshBuilder::mix_color(token_color, THEME.effects.token_rim_highlight, 0.65),
+        );
+        // Тёмный внутренний колодец иконки
+        mb.push_beveled_box(
+            Vec3::new(0.0, 0.0, side_sign * 0.055),
+            Vec3::new(26.5 * s, 26.5 * s, 0.04),
+            0.025,
+            THEME.effects.token_inner_bg,
+        );
+        // Верхний блик
+        mb.push_beveled_box(
+            Vec3::new(0.0, 14.8 * s, side_sign * 0.062),
+            Vec3::new(26.0 * s, 3.8 * s, 0.024),
+            0.012,
+            Color::srgba(1.0, 1.0, 1.0, 0.62),
+        );
+
+        let sym_z = side_sign * 0.085;
+        let dz = |d: f32| sym_z + side_sign * d;
+        let sx = |x: f32| x * side_sign;
+        match kind {
+            AbilityKind::Haste => {
+                let gold = Color::srgb_u8(0xFD, 0xE0, 0x47);
+                for ox in [-5.8 * s, 3.2 * s] {
+                    mb.push_box(Vec3::new(sx(ox), 3.4 * s, sym_z), Vec3::new(6.8 * s, 2.4 * s, 0.03), Color::WHITE);
+                    mb.push_box(Vec3::new(sx(ox + 2.4 * s), 0.0, dz(0.01)), Vec3::new(3.2 * s, 4.4 * s, 0.03), gold);
+                    mb.push_box(Vec3::new(sx(ox), -3.4 * s, sym_z), Vec3::new(6.8 * s, 2.4 * s, 0.03), Color::WHITE);
+                }
             }
-        }
-        AbilityKind::Focus => {
-            let lime = Color::srgb_u8(0xA3, 0xE6, 0x35);
-            mb.push_torus_arc(
-                Vec3::new(0.0, 0.0, sym_z),
-                8.0 * s,
-                1.5 * s,
-                0.0,
-                std::f32::consts::TAU,
-                18,
-                5,
-                0.0,
-                std::f32::consts::FRAC_PI_2,
-                0.0,
-                lime,
-            );
-            mb.push_faceted_gem(
-                Vec3::new(0.0, 0.0, sym_z + 0.02),
-                3.0 * s,
-                5.4 * s,
-                4,
-                Color::WHITE,
-                lime,
-            );
-            mb.push_box(Vec3::new(-9.0 * s, 0.0, sym_z + 0.02), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
-            mb.push_box(Vec3::new(9.0 * s, 0.0, sym_z + 0.02), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
-            mb.push_box(Vec3::new(0.0, -9.0 * s, sym_z + 0.02), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
-            mb.push_box(Vec3::new(0.0, 9.0 * s, sym_z + 0.02), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
-        }
-        AbilityKind::Melody => {
-            let pink = Color::srgb_u8(0xF4, 0x72, 0xB6);
-            mb.push_oriented_ellipsoid(Vec3::new(-4.5 * s, -4.8 * s, sym_z), Vec3::new(3.8 * s, 3.0 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
-            mb.push_oriented_ellipsoid(Vec3::new(4.2 * s, -3.2 * s, sym_z), Vec3::new(3.8 * s, 3.0 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
-            mb.push_box(Vec3::new(-1.8 * s, 1.0 * s, sym_z), Vec3::new(2.2 * s, 11.2 * s, 0.03), pink);
-            mb.push_box(Vec3::new(6.8 * s, 2.5 * s, sym_z), Vec3::new(2.2 * s, 11.2 * s, 0.03), pink);
-            mb.push_box(Vec3::new(2.5 * s, 7.2 * s, sym_z), Vec3::new(10.8 * s, 2.8 * s, 0.03), Color::WHITE);
-        }
-        AbilityKind::Bomb => {
-            mb.push_oriented_ellipsoid(
-                Vec3::new(-0.5 * s, -2.0 * s, sym_z),
-                Vec3::new(7.8 * s, 7.8 * s, 0.04),
-                0.0,
-                0.0,
-                0.0,
-                3,
-                12,
-                Color::srgb_u8(0x1E, 0x29, 0x3B),
-            );
-            mb.push_oriented_ellipsoid(
-                Vec3::new(-3.0 * s, 0.6 * s, sym_z + 0.03),
-                Vec3::new(2.4 * s, 2.4 * s, 0.02),
-                0.0,
-                0.0,
-                0.0,
-                2,
-                8,
-                Color::srgb_u8(0xFB, 0x92, 0x3C),
-            );
-            mb.push_box(
-                Vec3::new(3.4 * s, 5.2 * s, sym_z),
-                Vec3::new(2.4 * s, 4.6 * s, 0.03),
-                Color::srgb_u8(0xFD, 0xE0, 0x47),
-            );
-            mb.push_faceted_gem(
-                Vec3::new(5.4 * s, 8.2 * s, sym_z + 0.02),
-                3.2 * s,
-                5.0 * s,
-                4,
-                Color::srgb_u8(0xFE, 0xF0, 0x8A),
-                Color::srgb_u8(0xEF, 0x44, 0x44),
-            );
-        }
-        AbilityKind::HoneyMark => {
-            mb.push_oriented_ellipsoid(
-                Vec3::new(0.0, -2.0 * s, sym_z),
-                Vec3::new(7.2 * s, 7.2 * s, 0.04),
-                0.0,
-                0.0,
-                0.0,
-                3,
-                10,
-                THEME.effects.honey_drop_core,
-            );
-            mb.push_tapered_cylinder(
-                Vec2::new(0.0, sym_z),
-                1.5 * s,
-                9.2 * s,
-                5.2 * s,
-                0.6 * s,
-                8,
-                THEME.effects.honey_drop_core,
-                true,
-            );
-            mb.push_box(
-                Vec3::new(-2.0 * s, 1.0 * s, sym_z + 0.03),
-                Vec3::new(2.2 * s, 4.0 * s, 0.02),
-                Color::WHITE,
-            );
-        }
-        AbilityKind::PollenMark => {
-            for p in 0..5usize {
-                let a = (p as f32) * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2;
+            AbilityKind::Focus => {
+                let lime = Color::srgb_u8(0xA3, 0xE6, 0x35);
+                mb.push_torus_arc(
+                    Vec3::new(0.0, 0.0, sym_z),
+                    8.0 * s,
+                    1.5 * s,
+                    0.0,
+                    std::f32::consts::TAU,
+                    18,
+                    5,
+                    0.0,
+                    std::f32::consts::FRAC_PI_2,
+                    0.0,
+                    lime,
+                );
+                mb.push_faceted_gem(
+                    Vec3::new(0.0, 0.0, dz(0.02)),
+                    3.0 * s,
+                    5.4 * s,
+                    4,
+                    Color::WHITE,
+                    lime,
+                );
+                mb.push_box(Vec3::new(-9.0 * s, 0.0, dz(0.02)), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
+                mb.push_box(Vec3::new(9.0 * s, 0.0, dz(0.02)), Vec3::new(4.2 * s, 1.8 * s, 0.02), lime);
+                mb.push_box(Vec3::new(0.0, -9.0 * s, dz(0.02)), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
+                mb.push_box(Vec3::new(0.0, 9.0 * s, dz(0.02)), Vec3::new(1.8 * s, 4.2 * s, 0.02), lime);
+            }
+            AbilityKind::Melody => {
+                let pink = Color::srgb_u8(0xF4, 0x72, 0xB6);
+                mb.push_oriented_ellipsoid(Vec3::new(sx(-4.5 * s), -4.8 * s, sym_z), Vec3::new(3.8 * s, 3.0 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
+                mb.push_oriented_ellipsoid(Vec3::new(sx(4.2 * s), -3.2 * s, sym_z), Vec3::new(3.8 * s, 3.0 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
+                mb.push_box(Vec3::new(sx(-1.8 * s), 1.0 * s, sym_z), Vec3::new(2.2 * s, 11.2 * s, 0.03), pink);
+                mb.push_box(Vec3::new(sx(6.8 * s), 2.5 * s, sym_z), Vec3::new(2.2 * s, 11.2 * s, 0.03), pink);
+                mb.push_box(Vec3::new(sx(2.5 * s), 7.2 * s, sym_z), Vec3::new(10.8 * s, 2.8 * s, 0.03), Color::WHITE);
+            }
+            AbilityKind::Bomb => {
                 mb.push_oriented_ellipsoid(
-                    Vec3::new(a.cos() * 5.2 * s, a.sin() * 5.2 * s, sym_z),
-                    Vec3::new(3.4 * s, 3.4 * s, 0.03),
+                    Vec3::new(sx(-0.5 * s), -2.0 * s, sym_z),
+                    Vec3::new(7.8 * s, 7.8 * s, 0.04),
+                    0.0,
+                    0.0,
+                    0.0,
+                    3,
+                    12,
+                    Color::srgb_u8(0x1E, 0x29, 0x3B),
+                );
+                mb.push_oriented_ellipsoid(
+                    Vec3::new(sx(-3.0 * s), 0.6 * s, dz(0.03)),
+                    Vec3::new(2.4 * s, 2.4 * s, 0.02),
                     0.0,
                     0.0,
                     0.0,
                     2,
                     8,
-                    THEME.ui.pale_yellow,
+                    Color::srgb_u8(0xFB, 0x92, 0x3C),
                 );
-            }
-            mb.push_faceted_gem(
-                Vec3::new(0.0, 0.0, sym_z + 0.02),
-                3.8 * s,
-                5.6 * s,
-                6,
-                Color::WHITE,
-                THEME.ui.gold,
-            );
-        }
-        AbilityKind::Inspire => {
-            let star_c = Color::srgb_u8(0xFD, 0xE0, 0x47);
-            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(16.0 * s, 4.4 * s, 0.03), star_c);
-            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(4.4 * s, 16.0 * s, 0.03), star_c);
-            mb.push_faceted_gem(
-                Vec3::new(0.0, 0.0, sym_z + 0.02),
-                5.6 * s,
-                9.0 * s,
-                4,
-                Color::WHITE,
-                star_c,
-            );
-        }
-        AbilityKind::TabbyLove => {
-            let cat_c = Color::srgb_u8(0xFB, 0x92, 0x3C);
-            mb.push_oriented_ellipsoid(
-                Vec3::new(0.0, -1.0 * s, sym_z),
-                Vec3::new(7.5 * s, 6.8 * s, 0.04),
-                0.0,
-                0.0,
-                0.0,
-                3,
-                10,
-                cat_c,
-            );
-            mb.push_capsule_segment(Vec3::new(-5.6 * s, 3.6 * s, sym_z), Vec3::new(-6.6 * s, 8.8 * s, sym_z), 2.4 * s, 0.5 * s, 6, cat_c);
-            mb.push_capsule_segment(Vec3::new(5.6 * s, 3.6 * s, sym_z), Vec3::new(6.6 * s, 8.8 * s, sym_z), 2.4 * s, 0.5 * s, 6, cat_c);
-            mb.push_oriented_ellipsoid(Vec3::new(-2.8 * s, 0.2 * s, sym_z + 0.03), Vec3::new(1.3 * s, 1.3 * s, 0.02), 0.0, 0.0, 0.0, 2, 6, INK_DARK);
-            mb.push_oriented_ellipsoid(Vec3::new(2.8 * s, 0.2 * s, sym_z + 0.03), Vec3::new(1.3 * s, 1.3 * s, 0.02), 0.0, 0.0, 0.0, 2, 6, INK_DARK);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, -2.0 * s, sym_z + 0.03), Vec3::new(1.5 * s, 1.2 * s, 0.02), 0.0, 0.0, 0.0, 2, 6, Color::srgb_u8(0xFB, 0x71, 0x85));
-        }
-        AbilityKind::Beamstorm => {
-            for i in 0..3usize {
-                let a = (i as f32) * std::f32::consts::PI / 3.0;
                 mb.push_box(
-                    Vec3::new(a.cos() * 4.5 * s, a.sin() * 4.5 * s, sym_z),
-                    Vec3::new(14.5 * s, 2.4 * s, 0.03),
-                    THEME.ui.pale_yellow,
+                    Vec3::new(sx(3.4 * s), 5.2 * s, sym_z),
+                    Vec3::new(2.4 * s, 4.6 * s, 0.03),
+                    Color::srgb_u8(0xFD, 0xE0, 0x47),
+                );
+                mb.push_faceted_gem(
+                    Vec3::new(sx(5.4 * s), 8.2 * s, dz(0.02)),
+                    3.2 * s,
+                    5.0 * s,
+                    4,
+                    Color::srgb_u8(0xFE, 0xF0, 0x8A),
+                    Color::srgb_u8(0xEF, 0x44, 0x44),
                 );
             }
-            mb.push_faceted_gem(
-                Vec3::new(0.0, 0.0, sym_z + 0.02),
-                4.4 * s,
-                7.2 * s,
-                6,
-                Color::WHITE,
-                THEME.ui.gold,
-            );
-        }
-        AbilityKind::GumdropBarrage => {
-            let pink = Color::srgb_u8(0xF4, 0x72, 0xB6);
-            let teal = Color::srgb_u8(0x2D, 0xD4, 0xBF);
-            mb.push_oriented_ellipsoid(Vec3::new(-4.5 * s, -2.5 * s, sym_z), Vec3::new(4.4 * s, 4.4 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
-            mb.push_oriented_ellipsoid(Vec3::new(4.5 * s, -2.5 * s, sym_z), Vec3::new(4.4 * s, 4.4 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
-            mb.push_oriented_ellipsoid(Vec3::new(0.0, 2.8 * s, sym_z + 0.01), Vec3::new(4.8 * s, 4.8 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, teal);
-        }
-        AbilityKind::RedPulse | AbilityKind::BluePulse => {
-            let col = if kind == AbilityKind::RedPulse {
-                Color::srgb_u8(0xFB, 0x71, 0x85)
-            } else {
-                Color::srgb_u8(0x60, 0xA5, 0xFA)
-            };
-            mb.push_torus_arc(
-                Vec3::new(0.0, 0.0, sym_z),
-                8.4 * s,
-                1.5 * s,
-                0.0,
-                std::f32::consts::TAU,
-                18,
-                5,
-                0.0,
-                std::f32::consts::FRAC_PI_2,
-                0.0,
-                col,
-            );
-            mb.push_faceted_gem(
-                Vec3::new(0.0, 0.0, sym_z + 0.02),
-                4.8 * s,
-                7.6 * s,
-                6,
-                Color::WHITE,
-                col,
-            );
-        }
-        AbilityKind::FestiveGift => {
-            mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z), Vec3::new(14.0 * s, 11.0 * s, 0.03), THEME.ui.danger);
-            mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z + 0.02), Vec3::new(3.6 * s, 11.0 * s, 0.02), THEME.ui.emerald);
-            mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z + 0.02), Vec3::new(14.0 * s, 3.0 * s, 0.02), THEME.ui.emerald);
-            for side in [-1.0_f32, 1.0] {
+            AbilityKind::HoneyMark => {
+                mb.push_oriented_ellipsoid(
+                    Vec3::new(0.0, -2.0 * s, sym_z),
+                    Vec3::new(7.2 * s, 7.2 * s, 0.04),
+                    0.0,
+                    0.0,
+                    0.0,
+                    3,
+                    10,
+                    THEME.effects.honey_drop_core,
+                );
+                mb.push_tapered_cylinder(
+                    Vec2::new(0.0, sym_z),
+                    1.5 * s,
+                    9.2 * s,
+                    5.2 * s,
+                    0.6 * s,
+                    8,
+                    THEME.effects.honey_drop_core,
+                    true,
+                );
+                mb.push_box(
+                    Vec3::new(sx(-2.0 * s), 1.0 * s, dz(0.03)),
+                    Vec3::new(2.2 * s, 4.0 * s, 0.02),
+                    Color::WHITE,
+                );
+            }
+            AbilityKind::PollenMark => {
+                for p in 0..5usize {
+                    let a = (p as f32) * std::f32::consts::TAU / 5.0 - std::f32::consts::FRAC_PI_2;
+                    mb.push_oriented_ellipsoid(
+                        Vec3::new(a.cos() * 5.2 * s, a.sin() * 5.2 * s, sym_z),
+                        Vec3::new(3.4 * s, 3.4 * s, 0.03),
+                        0.0,
+                        0.0,
+                        0.0,
+                        2,
+                        8,
+                        THEME.ui.pale_yellow,
+                    );
+                }
+                mb.push_faceted_gem(
+                    Vec3::new(0.0, 0.0, dz(0.02)),
+                    3.8 * s,
+                    5.6 * s,
+                    6,
+                    Color::WHITE,
+                    THEME.ui.gold,
+                );
+            }
+            AbilityKind::Inspire => {
+                let star_c = Color::srgb_u8(0xFD, 0xE0, 0x47);
+                mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(16.0 * s, 4.4 * s, 0.03), star_c);
+                mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(4.4 * s, 16.0 * s, 0.03), star_c);
+                mb.push_faceted_gem(
+                    Vec3::new(0.0, 0.0, dz(0.02)),
+                    5.6 * s,
+                    9.0 * s,
+                    4,
+                    Color::WHITE,
+                    star_c,
+                );
+            }
+            AbilityKind::TabbyLove => {
+                let cat_c = Color::srgb_u8(0xFB, 0x92, 0x3C);
+                mb.push_oriented_ellipsoid(
+                    Vec3::new(0.0, -1.0 * s, sym_z),
+                    Vec3::new(7.5 * s, 6.8 * s, 0.04),
+                    0.0,
+                    0.0,
+                    0.0,
+                    3,
+                    10,
+                    cat_c,
+                );
+                mb.push_capsule_segment(Vec3::new(-5.6 * s, 3.6 * s, sym_z), Vec3::new(-6.6 * s, 8.8 * s, sym_z), 2.4 * s, 0.5 * s, 6, cat_c);
+                mb.push_capsule_segment(Vec3::new(5.6 * s, 3.6 * s, sym_z), Vec3::new(6.6 * s, 8.8 * s, sym_z), 2.4 * s, 0.5 * s, 6, cat_c);
+                mb.push_oriented_ellipsoid(Vec3::new(-2.8 * s, 0.2 * s, dz(0.03)), Vec3::new(1.3 * s, 1.3 * s, 0.02), 0.0, 0.0, 0.0, 2, 6, INK_DARK);
+                mb.push_oriented_ellipsoid(Vec3::new(2.8 * s, 0.2 * s, dz(0.03)), Vec3::new(1.3 * s, 1.3 * s, 0.02), 0.0, 0.0, 0.0, 2, 6, INK_DARK);
+                mb.push_oriented_ellipsoid(Vec3::new(0.0, -2.0 * s, dz(0.03)), Vec3::new(1.5 * s, 1.2 * s, 0.02), 0.0, 0.0, 0.0, 2, 6, Color::srgb_u8(0xFB, 0x71, 0x85));
+            }
+            AbilityKind::Beamstorm => {
+                for i in 0..3usize {
+                    let a = (i as f32) * std::f32::consts::PI / 3.0;
+                    mb.push_box(
+                        Vec3::new(a.cos() * 4.5 * s, a.sin() * 4.5 * s, sym_z),
+                        Vec3::new(14.5 * s, 2.4 * s, 0.03),
+                        THEME.ui.pale_yellow,
+                    );
+                }
+                mb.push_faceted_gem(
+                    Vec3::new(0.0, 0.0, dz(0.02)),
+                    4.4 * s,
+                    7.2 * s,
+                    6,
+                    Color::WHITE,
+                    THEME.ui.gold,
+                );
+            }
+            AbilityKind::GumdropBarrage => {
+                let pink = Color::srgb_u8(0xF4, 0x72, 0xB6);
+                let teal = Color::srgb_u8(0x2D, 0xD4, 0xBF);
+                mb.push_oriented_ellipsoid(Vec3::new(-4.5 * s, -2.5 * s, sym_z), Vec3::new(4.4 * s, 4.4 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
+                mb.push_oriented_ellipsoid(Vec3::new(4.5 * s, -2.5 * s, sym_z), Vec3::new(4.4 * s, 4.4 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, pink);
+                mb.push_oriented_ellipsoid(Vec3::new(0.0, 2.8 * s, dz(0.01)), Vec3::new(4.8 * s, 4.8 * s, 0.03), 0.0, 0.0, 0.0, 2, 8, teal);
+            }
+            AbilityKind::RedPulse | AbilityKind::BluePulse => {
+                let col = if kind == AbilityKind::RedPulse {
+                    Color::srgb_u8(0xFB, 0x71, 0x85)
+                } else {
+                    Color::srgb_u8(0x60, 0xA5, 0xFA)
+                };
                 mb.push_torus_arc(
-                    Vec3::new(side * 3.0 * s, 6.0 * s, sym_z + 0.02),
-                    2.8 * s,
-                    1.0 * s,
+                    Vec3::new(0.0, 0.0, sym_z),
+                    8.4 * s,
+                    1.5 * s,
                     0.0,
                     std::f32::consts::TAU,
-                    12,
+                    18,
                     5,
                     0.0,
                     std::f32::consts::FRAC_PI_2,
                     0.0,
-                    THEME.ui.gold,
+                    col,
+                );
+                mb.push_faceted_gem(
+                    Vec3::new(0.0, 0.0, dz(0.02)),
+                    4.8 * s,
+                    7.6 * s,
+                    6,
+                    Color::WHITE,
+                    col,
                 );
             }
-        }
-        AbilityKind::MindHack => {
-            let cyan = Color::srgb_u8(0x22, 0xD3, 0xEE);
-            let mag = Color::srgb_u8(0xE8, 0x79, 0xF9);
-            mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(14.0 * s, 14.0 * s, 0.025), cyan);
-            mb.push_box(Vec3::new(-2.5 * s, 2.5 * s, sym_z + 0.02), Vec3::new(4.5 * s, 4.5 * s, 0.025), mag);
-            mb.push_box(Vec3::new(2.5 * s, -2.5 * s, sym_z + 0.02), Vec3::new(4.5 * s, 4.5 * s, 0.025), cyan);
-        }
-        AbilityKind::BlueBoost | AbilityKind::RedBoost | AbilityKind::WhiteBoost => {
-            mb.push_box(Vec3::new(0.0, -4.2 * s, sym_z), Vec3::new(5.4 * s, 7.6 * s, 0.03), token_color);
-            mb.push_box(Vec3::new(0.0, 2.4 * s, sym_z), Vec3::new(14.2 * s, 4.4 * s, 0.03), token_color);
-            mb.push_box(Vec3::new(0.0, 6.4 * s, sym_z + 0.015), Vec3::new(8.2 * s, 3.6 * s, 0.03), Color::WHITE);
+            AbilityKind::FestiveGift => {
+                mb.push_box(Vec3::new(0.0, -1.5 * s, sym_z), Vec3::new(14.0 * s, 11.0 * s, 0.03), THEME.ui.danger);
+                mb.push_box(Vec3::new(0.0, -1.5 * s, dz(0.02)), Vec3::new(3.6 * s, 11.0 * s, 0.02), THEME.ui.emerald);
+                mb.push_box(Vec3::new(0.0, -1.5 * s, dz(0.02)), Vec3::new(14.0 * s, 3.0 * s, 0.02), THEME.ui.emerald);
+                for side in [-1.0_f32, 1.0] {
+                    mb.push_torus_arc(
+                        Vec3::new(side * 3.0 * s, 6.0 * s, dz(0.02)),
+                        2.8 * s,
+                        1.0 * s,
+                        0.0,
+                        std::f32::consts::TAU,
+                        12,
+                        5,
+                        0.0,
+                        std::f32::consts::FRAC_PI_2,
+                        0.0,
+                        THEME.ui.gold,
+                    );
+                }
+            }
+            AbilityKind::MindHack => {
+                let cyan = Color::srgb_u8(0x22, 0xD3, 0xEE);
+                let mag = Color::srgb_u8(0xE8, 0x79, 0xF9);
+                mb.push_box(Vec3::new(0.0, 0.0, sym_z), Vec3::new(14.0 * s, 14.0 * s, 0.025), cyan);
+                mb.push_box(Vec3::new(sx(-2.5 * s), 2.5 * s, dz(0.02)), Vec3::new(4.5 * s, 4.5 * s, 0.025), mag);
+                mb.push_box(Vec3::new(sx(2.5 * s), -2.5 * s, dz(0.02)), Vec3::new(4.5 * s, 4.5 * s, 0.025), cyan);
+            }
+            AbilityKind::BlueBoost | AbilityKind::RedBoost | AbilityKind::WhiteBoost => {
+                mb.push_box(Vec3::new(0.0, -4.2 * s, sym_z), Vec3::new(5.4 * s, 7.6 * s, 0.03), token_color);
+                mb.push_box(Vec3::new(0.0, 2.4 * s, sym_z), Vec3::new(14.2 * s, 4.4 * s, 0.03), token_color);
+                mb.push_box(Vec3::new(0.0, 6.4 * s, dz(0.015)), Vec3::new(8.2 * s, 3.6 * s, 0.03), Color::WHITE);
+            }
         }
     }
 
@@ -1625,12 +1630,12 @@ fn sync_world_event_fx_entities_system(
     let w = sim.engine.world();
     let catalog = sim.engine.catalog();
     let zoom = w.camera_zoom.max(0.25);
-    let view_min_x = w.camera_x - 100.0;
-    let view_max_x = w.camera_x + w.width / zoom + 100.0;
-    let view_min_y = w.camera_y - 140.0;
-    let view_max_y = w.camera_y + w.height / zoom + 100.0;
+    let view_min_x = w.camera_x - 360.0;
+    let view_max_x = w.camera_x + w.width / zoom + 360.0;
+    let view_min_y = w.camera_y - 520.0;
+    let view_max_y = w.camera_y + w.height / zoom + 360.0;
 
-    // 1) Жетоны способностей (AbilityTokens) с дедупликацией по ID
+    // 1) Жетоны способностей (AbilityTokens) с дедупликацией по ID и 3D-вращением вокруг Y
     let mut active_token_ids = HashSet::new();
     let mut existing_tokens: HashMap<u64, Entity> = HashMap::new();
     for (ent, marker, mut tf) in &mut tokens_q {
@@ -1638,7 +1643,9 @@ fn sync_world_event_fx_entities_system(
             if tok.x >= view_min_x && tok.x <= view_max_x && tok.y >= view_min_y && tok.y <= view_max_y
             {
                 let hover = (tok.pulse.sin() * 4.5) as f32 * SIM_TO_WORLD;
+                let spin = (w.elapsed_sec * 2.4 + tok.pulse * 0.5) as f32;
                 tf.translation = sim_to_world_xz(tok.x, tok.y, 0.95 + hover);
+                tf.rotation = Quat::from_rotation_y(spin);
                 active_token_ids.insert(tok.id);
                 existing_tokens.insert(tok.id, ent);
                 continue;
@@ -1661,12 +1668,13 @@ fn sync_world_event_fx_entities_system(
             .or_insert_with(|| meshes.add(build_ability_token_mesh(tok.kind, t_color)))
             .clone();
         let hover = (tok.pulse.sin() * 4.5) as f32 * SIM_TO_WORLD;
+        let spin = (w.elapsed_sec * 2.4 + tok.pulse * 0.5) as f32;
         commands.spawn((
             AbilityTokenEntityMarker(tok.id),
-            BillboardSprite,
             Mesh3d(mesh_h),
             MeshMaterial3d(cache.mat_vtx_unlit.clone()),
-            Transform::from_translation(sim_to_world_xz(tok.x, tok.y, 0.95 + hover)),
+            Transform::from_translation(sim_to_world_xz(tok.x, tok.y, 0.95 + hover))
+                .with_rotation(Quat::from_rotation_y(spin)),
         ));
     }
 
@@ -1814,6 +1822,7 @@ fn sync_world_event_fx_entities_system(
                     Mesh3d(mesh_h),
                     MeshMaterial3d(cache.mat_vtx_opaque.clone()),
                     Transform::from_translation(sim_to_world_xz(sp.x, sp.y, 0.0))
+                        .with_rotation(Quat::from_rotation_y((w.elapsed_sec * 0.8 + sp.pulse) as f32))
                         .with_scale(Vec3::splat(pulse)),
                 ));
             }
@@ -1836,7 +1845,8 @@ fn sync_world_event_fx_entities_system(
             DynamicWorldFxMarker,
             Mesh3d(cache.mesh_honey_drop.clone()),
             MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(drop.x, drop.y, height_y.max(0.3))),
+            Transform::from_translation(sim_to_world_xz(drop.x, drop.y, height_y.max(0.3)))
+                .with_rotation(Quat::from_rotation_y((w.elapsed_sec * 2.5 + drop.pulse) as f32)),
         ));
     }
     if events_ctrl.honeystorm_remaining_sec > 0.0 {
@@ -1871,11 +1881,13 @@ fn sync_world_event_fx_entities_system(
         } else {
             cache.mesh_totem_normal.clone()
         };
+        let totem_yaw = ((w.player_x - t.x) as f32).atan2((w.player_y - t.y) as f32);
         commands.spawn((
             DynamicWorldFxMarker,
             Mesh3d(mesh_h),
             MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(t.x, t.y, 0.0)),
+            Transform::from_translation(sim_to_world_xz(t.x, t.y, 0.0))
+                .with_rotation(Quat::from_rotation_y(totem_yaw)),
         ));
     }
     if let Some(sb) = &events_ctrl.stick_bug {
@@ -1886,6 +1898,7 @@ fn sync_world_event_fx_entities_system(
             && sb.y <= view_max_y + 80.0
         {
             let sway = (w.elapsed_sec * 5.0).sin() as f32 * 0.08;
+            let sb_yaw = ((w.player_x - sb.x) as f32).atan2((w.player_y - sb.y) as f32);
             let mesh_h = if sb.hit_flash > 0.0 {
                 cache.mesh_stick_flash.clone()
             } else if has_shield {
@@ -1898,7 +1911,7 @@ fn sync_world_event_fx_entities_system(
                 Mesh3d(mesh_h),
                 MeshMaterial3d(cache.mat_vtx_opaque.clone()),
                 Transform::from_translation(sim_to_world_xz(sb.x, sb.y, 0.0))
-                    .with_rotation(Quat::from_rotation_z(sway)),
+                    .with_rotation(Quat::from_rotation_y(sb_yaw) * Quat::from_rotation_z(sway)),
             ));
         }
     }
@@ -1958,7 +1971,8 @@ fn sync_world_event_fx_entities_system(
             DynamicWorldFxMarker,
             Mesh3d(gd_mesh),
             MeshMaterial3d(cache.mat_vtx_opaque.clone()),
-            Transform::from_translation(sim_to_world_xz(gd.x, gd.y, fall_y.max(0.05))),
+            Transform::from_translation(sim_to_world_xz(gd.x, gd.y, fall_y.max(0.05)))
+                .with_rotation(Quat::from_rotation_y((w.elapsed_sec * 2.2 + gd.pulse) as f32)),
         ));
     }
 
@@ -1982,11 +1996,13 @@ fn sync_transient_vfx_meshes_system(
     for bf in &fx.butterflies {
         let flap = (bf.wing_phase.sin().abs() as f32).clamp(0.2, 1.0);
         let mat = cache.get_unlit_material(&mut materials, bf.color, 1.0);
+        let bf_yaw = (bf.vx as f32).atan2(bf.vy as f32);
         commands.spawn((
             DynamicWorldFxMarker,
             Mesh3d(cache.mesh_butterfly_open.clone()),
             MeshMaterial3d(mat),
             Transform::from_translation(sim_to_world_xz(bf.x, bf.y, 1.35))
+                .with_rotation(Quat::from_rotation_y(bf_yaw))
                 .with_scale(Vec3::new(flap.max(0.35), 1.0, 1.0)),
         ));
     }

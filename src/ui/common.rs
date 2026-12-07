@@ -78,6 +78,50 @@ impl UiPalette {
 
     pub const BACKDROP: Color = Color::srgba(0.05, 0.04, 0.03, 0.74);
     pub const HUD_GLASS: Color = Color::srgba(0.13, 0.10, 0.08, 0.88);
+
+    // Палитра в стиле Bee Swarm Simulator (BSS)
+    pub const BSS_NAV_BG: Color = Color::srgb_u8(0xFF, 0xFF, 0xFF);
+    pub const BSS_NAV_ACTIVE_BG: Color = Color::srgb_u8(0xE2, 0xE8, 0xF0);
+    pub const BSS_NAV_ICON: Color = Color::srgb_u8(0x2D, 0x37, 0x48);
+    pub const BSS_NAV_BORDER: Color = Color::srgb_u8(0xCB, 0xD5, 0xE1);
+
+    pub const BSS_DRAWER_SWARM: Color = Color::srgba(0.72, 0.52, 0.18, 0.86);
+    pub const BSS_DRAWER_INDEX: Color = Color::srgba(0.62, 0.42, 0.16, 0.86);
+    pub const BSS_DRAWER_SHOP: Color = Color::srgba(0.18, 0.54, 0.34, 0.86);
+    pub const BSS_DRAWER_INV: Color = Color::srgba(0.54, 0.54, 0.56, 0.86);
+    pub const BSS_DRAWER_MAP: Color = Color::srgba(0.44, 0.66, 0.78, 0.86);
+    pub const BSS_DRAWER_RANKS: Color = Color::srgba(0.71, 0.48, 0.16, 0.86);
+    pub const BSS_DRAWER_BORDER: Color = Color::srgba(1.0, 1.0, 1.0, 0.30);
+
+    pub const BSS_CARD_BG: Color = Color::srgb_u8(0xF5, 0xF7, 0xFA);
+    pub const BSS_CARD_SUBTLE: Color = Color::srgb_u8(0xE2, 0xE8, 0xF0);
+    pub const BSS_CARD_ACTIVE: Color = Color::srgb_u8(0xDC, 0xFC, 0xE7);
+    pub const BSS_CARD_MASTER: Color = Color::srgb_u8(0xCC, 0xFB, 0xF1);
+    pub const BSS_CARD_GOLD: Color = Color::srgb_u8(0xFE, 0xF3, 0xC7);
+    pub const BSS_CARD_BORDER: Color = Color::srgb_u8(0xCB, 0xD5, 0xE1);
+    pub const BSS_HEADER_STRIP: Color = Color::srgba(0.96, 0.97, 0.98, 0.94);
+
+    pub const BSS_TEXT_DARK: Color = Color::srgb_u8(0x1E, 0x29, 0x3B);
+    pub const BSS_TEXT_MUTED: Color = Color::srgb_u8(0x47, 0x55, 0x69);
+
+    pub const BSS_BAR_TRACK: Color = Color::srgb_u8(0xEE, 0x6B, 0x55);
+    pub const BSS_BAR_FILL: Color = Color::srgb_u8(0x5C, 0xE6, 0x5C);
+    pub const BSS_BAR_TEXT: Color = Color::srgb_u8(0x11, 0x18, 0x27);
+
+    pub const BSS_TIER_CADET: Color = Color::srgb_u8(0x94, 0xA3, 0xB8);
+    pub const BSS_TIER_HOTSHOT: Color = Color::srgb_u8(0x60, 0xA5, 0xFA);
+    pub const BSS_TIER_ACE: Color = Color::srgb_u8(0xFB, 0xBF, 0x24);
+    pub const BSS_TIER_MASTER: Color = Color::srgb_u8(0x22, 0xD3, 0xEE);
+    pub const BSS_TIER_GRANDMASTER: Color = Color::srgb_u8(0x4A, 0xDE, 0x80);
+    pub const BSS_TIER_LOCKED: Color = Color::srgb_u8(0xCB, 0xD5, 0xE1);
+
+    pub const BSS_TOOLTIP_BG: Color =
+        Color::srgba(15.0 / 255.0, 20.0 / 255.0, 26.0 / 255.0, 0.90);
+    pub const BSS_HUD_CHIP_BG: Color =
+        Color::srgba(15.0 / 255.0, 20.0 / 255.0, 26.0 / 255.0, 0.74);
+    pub const BSS_PILL_GOLD: Color = Color::srgb_u8(0xEA, 0xB3, 0x08);
+    pub const BSS_PILL_MINT: Color = Color::srgb_u8(0x6E, 0xE7, 0xB7);
+    pub const BSS_OFF_BADGE: Color = Color::srgb_u8(0xEF, 0x44, 0x44);
 }
 
 pub fn pollen_color_ui(c: roymed_core::types::PollenColor) -> Color {
@@ -149,6 +193,10 @@ pub enum BtnVariant {
     Danger,
     Ghost,
     Disabled,
+    BssLight,
+    BssActive,
+    BssBuyGold,
+    BssMint,
 }
 
 impl BtnVariant {
@@ -183,6 +231,26 @@ impl BtnVariant {
                 UiPalette::BTN_DISABLED_BG,
                 UiPalette::BTN_DISABLED_BORDER,
                 UiPalette::BTN_DISABLED_TEXT,
+            ),
+            BtnVariant::BssLight => (
+                UiPalette::BSS_CARD_BG,
+                UiPalette::BSS_CARD_BORDER,
+                UiPalette::BSS_TEXT_DARK,
+            ),
+            BtnVariant::BssActive => (
+                UiPalette::BSS_NAV_ACTIVE_BG,
+                UiPalette::BSS_NAV_ICON,
+                UiPalette::BSS_TEXT_DARK,
+            ),
+            BtnVariant::BssBuyGold => (
+                UiPalette::BSS_PILL_GOLD,
+                Color::srgb_u8(0xB4, 0x53, 0x09),
+                UiPalette::BSS_BAR_TEXT,
+            ),
+            BtnVariant::BssMint => (
+                UiPalette::BSS_PILL_MINT,
+                Color::srgb_u8(0x05, 0x96, 0x69),
+                UiPalette::BSS_BAR_TEXT,
             ),
         }
     }
@@ -890,6 +958,262 @@ pub fn spawn_progress_bar(
                 },
                 BackgroundColor(fill_color),
             ));
+        });
+}
+
+/// Затемняет слишком светлые акцентные цвета для чёткой читаемости на светлых карточках BSS (`#F5F7FA`).
+pub fn bss_readable_accent(color: Color) -> Color {
+    let s = Srgba::from(color);
+    let lum = 0.2126 * s.red + 0.7152 * s.green + 0.0722 * s.blue;
+    if lum > 0.52 {
+        mix_ui_color(color, UiPalette::BSS_TEXT_DARK, 0.54)
+    } else if lum > 0.38 {
+        mix_ui_color(color, UiPalette::BSS_TEXT_DARK, 0.26)
+    } else {
+        color
+    }
+}
+
+/// Название и цвет ранга значка в стиле BSS по количеству полученных уровней (`0..=5`).
+pub fn bss_badge_rank_meta(claimed_tier: u32, lang: AppLanguage) -> (&'static str, Color) {
+    match claimed_tier {
+        0 => (pick(lang, "Новичок", "Unranked"), UiPalette::BSS_TIER_LOCKED),
+        1 => (pick(lang, "Кадет", "Cadet"), UiPalette::BSS_TIER_CADET),
+        2 => (pick(lang, "Стрелок", "Hotshot"), UiPalette::BSS_TIER_HOTSHOT),
+        3 => (pick(lang, "Ас", "Ace"), UiPalette::BSS_TIER_ACE),
+        4 => (pick(lang, "Мастер", "Master"), UiPalette::BSS_TIER_MASTER),
+        _ => (pick(lang, "Грандмастер", "Grandmaster"), UiPalette::BSS_TIER_GRANDMASTER),
+    }
+}
+
+/// Фирменная кораллово-лаймовая полоса прогресса BSS с центрированным тёмным текстом.
+pub fn spawn_bss_progress_bar(
+    parent: &mut ChildSpawnerCommands,
+    ratio: f32,
+    height_px: f32,
+    label_text: impl Into<String>,
+    font_size: f32,
+) {
+    let clamped = ratio.clamp(0.0, 1.0);
+    let pct = clamped * 100.0;
+    let track_col = if clamped >= 0.999 {
+        UiPalette::BSS_BAR_FILL
+    } else {
+        UiPalette::BSS_BAR_TRACK
+    };
+    parent
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                min_height: Val::Px(height_px),
+                position_type: PositionType::Relative,
+                padding: UiRect::axes(Val::Px(8.0), Val::Px(3.0)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                border_radius: BorderRadius::all(Val::Px(6.0)),
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(track_col),
+        ))
+        .with_children(|bar| {
+            if clamped > 0.0 && clamped < 0.999 {
+                bar.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(0.0),
+                        top: Val::Px(0.0),
+                        bottom: Val::Px(0.0),
+                        width: Val::Percent(pct),
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::BSS_BAR_FILL),
+                ));
+            }
+            bar.spawn((
+                Text::new(label_text.into()),
+                TextFont {
+                    font_size: FontSize::Px(font_size),
+                    ..default()
+                },
+                TextColor(UiPalette::BSS_BAR_TEXT),
+                TextLayout::new_with_justify(Justify::Center),
+            ));
+        });
+}
+
+/// Компактная плашка-пилюля в стиле BSS (`Grandmaster`, `Master`, `+50%`).
+pub fn spawn_bss_pill(
+    parent: &mut ChildSpawnerCommands,
+    text: impl Into<String>,
+    bg: Color,
+    fg: Color,
+    font_size: f32,
+) {
+    parent
+        .spawn((
+            Node {
+                padding: UiRect::axes(Val::Px(7.0), Val::Px(2.0)),
+                border_radius: BorderRadius::all(Val::Px(4.0)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            BackgroundColor(bg),
+        ))
+        .with_children(|p| {
+            spawn_label(p, text, font_size, fg);
+        });
+}
+
+/// Интерактивный чекбокс `[x] Grid View` в стиле BSS.
+pub fn spawn_bss_checkbox<A: Component>(
+    parent: &mut ChildSpawnerCommands,
+    action: A,
+    checked: bool,
+    label: impl Into<String>,
+    label_color: Color,
+) {
+    let box_bg = if checked {
+        Color::srgb_u8(0x47, 0x55, 0x69)
+    } else {
+        Color::srgb_u8(0x64, 0x74, 0x8B)
+    };
+    parent
+        .spawn((
+            UiButton,
+            Hovered::default(),
+            ButtonBaseBg(Color::NONE),
+            UiTransform::default(),
+            action,
+            Node {
+                column_gap: Val::Px(6.0),
+                align_items: AlignItems::Center,
+                padding: UiRect::axes(Val::Px(2.0), Val::Px(2.0)),
+                ..default()
+            },
+            BackgroundColor(Color::NONE),
+        ))
+        .with_children(|row| {
+            row.spawn((
+                Node {
+                    width: Val::Px(18.0),
+                    height: Val::Px(18.0),
+                    border: UiRect::all(Val::Px(1.5)),
+                    border_radius: BorderRadius::all(Val::Px(4.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(box_bg),
+                BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.55)),
+            ))
+            .with_children(|bx| {
+                if checked {
+                    spawn_label(bx, "v", 11.5, Color::WHITE);
+                }
+            });
+            spawn_label(row, label, 12.5, label_color);
+        });
+}
+
+#[derive(Clone, Copy)]
+pub enum BssBadgeVisual {
+    General(Color),
+    Field(Color),
+}
+
+/// Круглая медаль значка BSS с цветным кольцом ранга, тёмной эмблемой и пчелиной печатью внизу.
+pub fn spawn_bss_circle_badge(
+    parent: &mut ChildSpawnerCommands,
+    size_px: f32,
+    claimed_tier: u32,
+    accent: Color,
+    visual: BssBadgeVisual,
+) {
+    let s = size_px.max(38.0);
+    let (_, ring_col) = bss_badge_rank_meta(claimed_tier, AppLanguage::En);
+    let inner_bg = match visual {
+        BssBadgeVisual::General(c) => mix_ui_color(Color::srgb_u8(0x1E, 0x29, 0x3B), c, 0.32),
+        BssBadgeVisual::Field(c) => mix_ui_color(Color::srgb_u8(0x16, 0x35, 0x24), c, 0.35),
+    };
+    parent
+        .spawn((
+            Node {
+                width: Val::Px(s),
+                height: Val::Px(s),
+                flex_shrink: 0.0,
+                position_type: PositionType::Relative,
+                border: UiRect::all(Val::Px(4.0)),
+                border_radius: BorderRadius::all(Val::Px(s * 0.5)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                overflow: Overflow::clip(),
+                ..default()
+            },
+            BackgroundColor(inner_bg),
+            BorderColor::all(ring_col),
+        ))
+        .with_children(|circle| {
+            // Внутренний бликовый ободок
+            circle.spawn((
+                Node {
+                    width: Val::Px(s * 0.72),
+                    height: Val::Px(s * 0.72),
+                    border: UiRect::all(Val::Px(1.5)),
+                    border_radius: BorderRadius::all(Val::Px(s * 0.36)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.22)),
+                BorderColor::all(accent.with_alpha(0.65)),
+            ))
+            .with_children(|core| match visual {
+                BssBadgeVisual::General(c) => {
+                    core.spawn((
+                        Node {
+                            width: Val::Px(s * 0.34),
+                            height: Val::Px(s * 0.34),
+                            border_radius: BorderRadius::all(Val::Px(s * 0.14)),
+                            ..default()
+                        },
+                        BackgroundColor(c),
+                    ));
+                }
+                BssBadgeVisual::Field(c) => {
+                    spawn_pollen_flower_icon(core, s * 0.42, c);
+                }
+            });
+
+            // Маленькая жёлтая пчелиная печать снизу по центру, как в BSS
+            circle
+                .spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        bottom: Val::Px(1.5),
+                        width: Val::Px((s * 0.26).max(12.0)),
+                        height: Val::Px((s * 0.24).max(11.0)),
+                        border: UiRect::all(Val::Px(1.2)),
+                        border_radius: BorderRadius::all(Val::Px(4.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
+                        ..default()
+                    },
+                    BackgroundColor(UiPalette::BSS_PILL_GOLD),
+                    BorderColor::all(UiPalette::BSS_BAR_TEXT),
+                ))
+                .with_children(|seal| {
+                    seal.spawn((
+                        Node {
+                            width: Val::Px((s * 0.14).max(6.0)),
+                            height: Val::Px((s * 0.12).max(5.0)),
+                            border_radius: BorderRadius::all(Val::Px(2.0)),
+                            ..default()
+                        },
+                        BackgroundColor(UiPalette::BSS_BAR_TEXT),
+                    ));
+                });
         });
 }
 

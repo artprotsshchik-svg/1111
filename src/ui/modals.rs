@@ -25,9 +25,9 @@ use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
     now_epoch_ms, rarity_card_bg, rarity_color, spawn_ability_token_chips, spawn_action_button,
-    spawn_badge, spawn_bee_portrait, spawn_gear_icon, spawn_honey_drop_icon,
-    spawn_icon_action_button, spawn_key_stat_tile, spawn_label, spawn_label_shadowed,
-    spawn_progress_bar, spawn_resource_pip_icon, spawn_ticket_icon, BtnVariant, ButtonBaseBg,
+    spawn_badge, spawn_bee_portrait, spawn_bss_progress_bar, spawn_gear_icon,
+    spawn_honey_drop_icon, spawn_icon_action_button, spawn_key_stat_tile, spawn_label,
+    spawn_label_shadowed, spawn_resource_pip_icon, spawn_ticket_icon, BtnVariant, ButtonBaseBg,
     GearIconKind, UiPalette,
 };
 use super::{animated_panel_components, MemoryMatchSession, UiAction, UiScrollContainer};
@@ -497,16 +497,20 @@ pub fn spawn_blender_modal(
                         }
                     });
 
-                    spawn_progress_bar(
+                    spawn_bss_progress_bar(
                         qbox,
                         ratio,
-                        10.0,
+                        22.0,
                         if ready {
-                            UiPalette::ACCENT_GREEN
+                            pick(lang, "ГОТОВО!", "READY!").to_string()
                         } else {
-                            UiPalette::ACCENT_GOLD
+                            format!(
+                                "{:.0}% | {}",
+                                ratio * 100.0,
+                                format_cooldown_ui(rem_real_sec, lang)
+                            )
                         },
-                        UiPalette::PANEL_HEADER,
+                        11.5,
                     );
                 } else {
                     spawn_label(

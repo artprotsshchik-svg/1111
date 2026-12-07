@@ -45,7 +45,7 @@ use roymed_core::types::{
     StickerId, ToolId,
 };
 
-use crate::app::{HudSnapshotState, SimEngineResource};
+use crate::app::{HudSnapshotState, RobloxControlsState, SimEngineResource};
 use crate::audio::SoundEngineState;
 use crate::i18n::{
     auto_jelly_target_label, format_num_ui, language_button_label, pick, window_title,
@@ -159,6 +159,8 @@ pub struct UiState {
     pub last_animated_modal_sig: u8,
     pub animate_drawer_open: bool,
     pub animate_modal_open: bool,
+    pub badges_grid_view: bool,
+    pub inventory_grid_view: bool,
     pub dirty: bool,
 }
 
@@ -217,6 +219,8 @@ impl Default for UiState {
             last_animated_modal_sig: 0,
             animate_drawer_open: false,
             animate_modal_open: false,
+            badges_grid_view: true,
+            inventory_grid_view: true,
             dirty: true,
         }
     }
@@ -303,6 +307,10 @@ pub enum UiAction {
     ToggleTab(WorkshopTab),
     CloseDrawer,
     SetShopSubtab(ShopSubtab),
+    ToggleBadgesGridView,
+    ToggleInventoryGridView,
+    ToggleShiftLock,
+    ToggleAutoSwing,
     ConvertPollen,
     InteractNearby,
     UseHotbarSlot(usize),
@@ -574,6 +582,7 @@ fn on_ui_button_activate(
     mut ui: ResMut<UiState>,
     mut sound_state: ResMut<SoundEngineState>,
     mut graphics: ResMut<GraphicsSettings>,
+    mut roblox_ctrl: ResMut<RobloxControlsState>,
 ) {
     let Ok(action) = actions.get(activate.event().entity) else {
         return;
@@ -689,6 +698,7 @@ fn on_ui_button_activate(
                 ui.inspect_entity = None;
             }
             UiAction::ToggleTab(tab) => {
+                sim.engine.clear_inputs();
                 if ui.active_tab == Some(tab) {
                     ui.active_tab = None;
                 } else {
@@ -705,6 +715,7 @@ fn on_ui_button_activate(
                 ui.saved_drawer_scroll_y = 0.0;
             }
             UiAction::CloseDrawer => {
+                sim.engine.clear_inputs();
                 ui.active_tab = None;
                 ui.hotbar_assign_item = None;
                 ui.bag_drag = None;
@@ -718,6 +729,18 @@ fn on_ui_button_activate(
                 ui.treat_input_active = false;
                 ui.treat_input_fresh = false;
                 ui.saved_drawer_scroll_y = 0.0;
+            }
+            UiAction::ToggleBadgesGridView => {
+                ui.badges_grid_view = !ui.badges_grid_view;
+            }
+            UiAction::ToggleInventoryGridView => {
+                ui.inventory_grid_view = !ui.inventory_grid_view;
+            }
+            UiAction::ToggleShiftLock => {
+                roblox_ctrl.shift_lock = !roblox_ctrl.shift_lock;
+            }
+            UiAction::ToggleAutoSwing => {
+                roblox_ctrl.auto_swing = !roblox_ctrl.auto_swing;
             }
             UiAction::ConvertPollen => {
                 sim.engine.start_conversion();
@@ -1315,18 +1338,23 @@ fn on_ui_button_activate(
                 }
             }
             UiAction::CloseEggHatchModal => {
+                sim.engine.clear_inputs();
                 ui.egg_hatch_result = None;
             }
             UiAction::OpenBlenderModal => {
+                sim.engine.clear_inputs();
                 ui.blender_open = true;
             }
             UiAction::CloseBlenderModal => {
+                sim.engine.clear_inputs();
                 ui.blender_open = false;
             }
             UiAction::OpenRoboTerminalModal => {
+                sim.engine.clear_inputs();
                 ui.robo_terminal_open = true;
             }
             UiAction::CloseRoboTerminalModal => {
+                sim.engine.clear_inputs();
                 ui.robo_terminal_open = false;
             }
             UiAction::StartBlenderCraft(recipe_id, count) => {
@@ -1511,18 +1539,16 @@ fn bag_drag_and_drop_system(
                     }
                 } else {
                     let over_free = free_zone_q.iter().any(|h| h.get());
-                    let left_of_drawer = windows
+                    let right_of_drawer = windows
                         .single()
                         .ok()
                         .zip(cursor_pos)
                         .is_some_and(|(w, p)| {
-                            let drawer_w = THEME
-                                .ui_design
-                                .drawer_width_px
+                            let drawer_w = 468.0_f32
                                 .min(w.width() * THEME.ui_design.modal_max_width_pct * 0.01);
-                            (w.width() - p.x) > drawer_w
+                            p.x > (drawer_w + 18.0)
                         });
-                    if over_free || left_of_drawer {
+                    if over_free || right_of_drawer {
                         if drag.can_use {
                             sim.engine.use_inventory_boost(drag.item_id);
                         } else {
@@ -1626,6 +1652,7 @@ fn rebuild_ui_when_dirty_system(
     sim: Res<SimEngineResource>,
     sound_state: Res<SoundEngineState>,
     graphics: Res<GraphicsSettings>,
+    roblox_ctrl: Res<RobloxControlsState>,
     root_q: Query<Entity, With<UiRootMarker>>,
 ) {
     if !ui.dirty {
@@ -1686,11 +1713,27 @@ fn rebuild_ui_when_dirty_system(
         .with_children(|root| {
             match phase {
                 GamePhase::Paused => {
-                    hud::spawn_hud_overlay(root, catalog, save, snap, &ui, &sound_state);
+                    hud::spawn_hud_overlay(
+                        root,
+                        catalog,
+                        save,
+                        snap,
+                        &ui,
+                        &sound_state,
+                        &roblox_ctrl,
+                    );
                     screens::spawn_pause_modal(root, catalog, save, &ui, &sound_state, &graphics);
                 }
                 GamePhase::Playing | GamePhase::Title => {
-                    hud::spawn_hud_overlay(root, catalog, save, snap, &ui, &sound_state);
+                    hud::spawn_hud_overlay(
+                        root,
+                        catalog,
+                        save,
+                        snap,
+                        &ui,
+                        &sound_state,
+                        &roblox_ctrl,
+                    );
 
                     if let Some(tab) = ui.active_tab {
                         spawn_workshop_drawer(root, tab, catalog, save, snap, &ui);
@@ -1717,18 +1760,17 @@ fn rebuild_ui_when_dirty_system(
         });
 }
 
-/// Отображает построчный тултип характеристик при наведении на экипированный амулет/предмет в нижнем правом углу.
+/// Отображает плавающий тёмный BSS-тултип при наведении на экипировку HUD, значки или предметы в сумке.
 fn update_hud_hover_tooltip_system(
     mut commands: Commands,
     mut last_key: Local<Option<String>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
     sim: Res<SimEngineResource>,
     ui: Res<UiState>,
     hovered_q: Query<(&Hovered, &hud::HudHoverTooltip)>,
-    overlay_q: Query<Entity, With<hud::HudTooltipOverlay>>,
+    mut overlay_q: Query<(Entity, &mut Node), With<hud::HudTooltipOverlay>>,
 ) {
-    let show_allowed = sim.engine.world().phase == GamePhase::Playing
-        && ui.active_tab.is_none()
-        && !ui.is_modal_open();
+    let show_allowed = sim.engine.world().phase == GamePhase::Playing && !ui.is_modal_open();
     let active_tip = if show_allowed {
         hovered_q.iter().find(|(h, _)| h.get()).map(|(_, t)| t)
     } else {
@@ -1738,47 +1780,90 @@ fn update_hud_hover_tooltip_system(
     let Some(tip) = active_tip else {
         if last_key.is_some() || !overlay_q.is_empty() {
             *last_key = None;
-            for ent in &overlay_q {
+            for (ent, _) in &overlay_q {
                 commands.entity(ent).despawn();
             }
         }
         return;
     };
 
+    let cursor_info = windows
+        .single()
+        .ok()
+        .and_then(|w| w.cursor_position().map(|p| (p, w.width(), w.height())));
+    let drawer_mode = ui.active_tab.is_some();
+
     if last_key.as_deref() == Some(tip.key.as_str()) && !overlay_q.is_empty() {
+        if drawer_mode {
+            if let Some((p, win_w, win_h)) = cursor_info {
+                for (_, mut node) in &mut overlay_q {
+                    node.left = Val::Px((p.x + 18.0).clamp(12.0, (win_w - 300.0).max(12.0)));
+                    node.top = Val::Px((p.y - 16.0).clamp(72.0, (win_h - 140.0).max(72.0)));
+                }
+            }
+        }
         return;
     }
 
     *last_key = Some(tip.key.clone());
-    for ent in &overlay_q {
+    for (ent, _) in &overlay_q {
         commands.entity(ent).despawn();
+    }
+
+    let mut pos_node = Node {
+        position_type: PositionType::Absolute,
+        min_width: Val::Px(200.0),
+        max_width: Val::Px(300.0),
+        padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::Center,
+        row_gap: Val::Px(3.0),
+        border: UiRect::all(Val::Px(1.5)),
+        border_radius: BorderRadius::all(Val::Px(6.0)),
+        ..default()
+    };
+    if drawer_mode {
+        if let Some((p, win_w, win_h)) = cursor_info {
+            pos_node.left = Val::Px((p.x + 18.0).clamp(12.0, (win_w - 300.0).max(12.0)));
+            pos_node.top = Val::Px((p.y - 16.0).clamp(72.0, (win_h - 140.0).max(72.0)));
+        } else {
+            pos_node.left = Val::Px(486.0);
+            pos_node.top = Val::Px(140.0);
+        }
+    } else {
+        pos_node.right = Val::Px(14.0);
+        pos_node.bottom = Val::Px(104.0);
     }
 
     commands
         .spawn((
             hud::HudTooltipOverlay,
             Pickable::IGNORE,
-            Node {
-                position_type: PositionType::Absolute,
-                right: Val::Px(14.0),
-                bottom: Val::Px(104.0),
-                min_width: Val::Px(210.0),
-                max_width: Val::Px(320.0),
-                padding: UiRect::all(Val::Px(10.0)),
-                flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(3.0),
-                border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
-                ..default()
-            },
-            BackgroundColor(UiPalette::PANEL_HEADER),
-            BorderColor::all(tip.title_color),
+            pos_node,
+            BackgroundColor(UiPalette::BSS_TOOLTIP_BG),
+            BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.22)),
             ZIndex(98),
         ))
         .with_children(|box_node| {
-            common::spawn_label(box_node, &tip.title, THEME.ui_design.font_body, tip.title_color);
+            box_node.spawn((
+                Text::new(tip.title.clone()),
+                TextFont {
+                    font_size: FontSize::Px(THEME.ui_design.font_body),
+                    ..default()
+                },
+                TextColor(tip.title_color),
+                TextLayout::new_with_justify(Justify::Center),
+            ));
             for (line, col) in &tip.lines {
-                common::spawn_label(box_node, line, THEME.ui_design.font_sm, *col);
+                box_node.spawn((
+                    Text::new(line.clone()),
+                    TextFont {
+                        font_size: FontSize::Px(THEME.ui_design.font_sm),
+                        ..default()
+                    },
+                    TextColor(*col),
+                    TextLayout::new_with_justify(Justify::Center),
+                ));
             }
         });
 }
@@ -1792,33 +1877,189 @@ fn spawn_workshop_drawer(
     ui: &UiState,
 ) {
     let lang = save.resolved_language();
-    let badges = roymed_core::logic::get_tab_badge_counts(catalog, save);
     let dragging_active_item = if tab == WorkshopTab::Inventory {
         ui.bag_drag.filter(|d| d.active)
     } else {
         None
     };
+
+    let (drawer_bg, drawer_title) = match tab {
+        WorkshopTab::Swarm => (
+            UiPalette::BSS_DRAWER_SWARM,
+            pick(lang, "Улей и Яйца", "Hive & Eggs"),
+        ),
+        WorkshopTab::BeeIndex => (
+            UiPalette::BSS_DRAWER_INDEX,
+            pick(lang, "Индекс Пчёл", "Bee Index"),
+        ),
+        WorkshopTab::Shop => (
+            UiPalette::BSS_DRAWER_SHOP,
+            pick(lang, "Магазин", "Shop"),
+        ),
+        WorkshopTab::Inventory => (
+            UiPalette::BSS_DRAWER_INV,
+            pick(lang, "Сумка и Предметы", "Inventory"),
+        ),
+        WorkshopTab::Map => (
+            UiPalette::BSS_DRAWER_MAP,
+            pick(lang, "Квесты, Карта и События", "Quests & Map"),
+        ),
+        WorkshopTab::Ranks => (
+            UiPalette::BSS_DRAWER_RANKS,
+            pick(lang, "Значки", "Badges"),
+        ),
+    };
+
     root.spawn((
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(0.0),
-            top: Val::Px(0.0),
-            width: Val::Percent(100.0),
-            height: Val::Percent(100.0),
+            left: Val::Px(10.0),
+            right: Val::Px(10.0),
+            top: Val::Px(68.0),
+            bottom: Val::Px(10.0),
             flex_direction: FlexDirection::Row,
-            justify_content: JustifyContent::FlexEnd,
+            justify_content: JustifyContent::FlexStart,
             ..default()
         },
-        BackgroundColor(UiPalette::BACKDROP),
+        BackgroundColor(Color::NONE),
+        ZIndex(58),
     ))
     .with_children(|overlay| {
+        overlay
+            .spawn((
+                animated_panel_components(ui.animate_drawer_open),
+                Node {
+                    width: Val::Px(468.0),
+                    max_width: Val::Percent(92.0),
+                    height: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(10.0)),
+                    overflow: Overflow::clip(),
+                    ..default()
+                },
+                BackgroundColor(drawer_bg),
+                BorderColor::all(UiPalette::BSS_DRAWER_BORDER),
+            ))
+            .with_children(|drawer| {
+                // Компактная шапка дроуэра BSS с названием, ресурсами и кнопкой закрытия
+                drawer
+                    .spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::axes(Val::Px(12.0), Val::Px(8.0)),
+                            justify_content: JustifyContent::SpaceBetween,
+                            align_items: AlignItems::Center,
+                            border: UiRect::bottom(Val::Px(1.5)),
+                            ..default()
+                        },
+                        BackgroundColor(Color::srgba(0.0, 0.0, 0.0, 0.20)),
+                        BorderColor::all(Color::srgba(1.0, 1.0, 1.0, 0.22)),
+                    ))
+                    .with_children(|hdr| {
+                        hdr.spawn(Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(2.0),
+                            ..default()
+                        })
+                        .with_children(|left| {
+                            common::spawn_label_shadowed(
+                                left,
+                                drawer_title,
+                                THEME.ui_design.font_title,
+                                Color::WHITE,
+                            );
+                            left.spawn(Node {
+                                column_gap: Val::Px(10.0),
+                                flex_wrap: FlexWrap::Wrap,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|stats| {
+                                common::spawn_label_shadowed(
+                                    stats,
+                                    format!(
+                                        "{}: {}",
+                                        pick(lang, "Мёд", "Honey"),
+                                        format_num_ui(save.honey, lang)
+                                    ),
+                                    THEME.ui_design.font_xs,
+                                    UiPalette::ACCENT_GOLD,
+                                );
+                                common::spawn_label_shadowed(
+                                    stats,
+                                    format!(
+                                        "{}: {}",
+                                        pick(lang, "Билеты", "Tickets"),
+                                        format_num_ui(save.tickets, lang)
+                                    ),
+                                    THEME.ui_design.font_xs,
+                                    UiPalette::ACCENT_BLUE,
+                                );
+                                common::spawn_label_shadowed(
+                                    stats,
+                                    format!(
+                                        "{}: {}/{}",
+                                        pick(lang, "Пчёлы", "Bees"),
+                                        save.bees.len(),
+                                        save.hive_slots
+                                    ),
+                                    THEME.ui_design.font_xs,
+                                    UiPalette::BSS_TIER_GRANDMASTER,
+                                );
+                            });
+                        });
+                        common::spawn_action_button(
+                            hdr,
+                            UiAction::CloseDrawer,
+                            "X",
+                            common::BtnVariant::Danger,
+                            THEME.ui_design.font_sm,
+                            10.0,
+                            5.0,
+                        );
+                    });
+
+                // Прокручиваемое тело вкладки
+                drawer
+                    .spawn((
+                        UiScrollContainer,
+                        ScrollPosition(Vec2::new(0.0, ui.saved_drawer_scroll_y)),
+                        Node {
+                            width: Val::Percent(100.0),
+                            flex_grow: 1.0,
+                            flex_direction: FlexDirection::Column,
+                            padding: UiRect::all(Val::Px(10.0)),
+                            row_gap: Val::Px(10.0),
+                            overflow: Overflow::scroll_y(),
+                            ..default()
+                        },
+                    ))
+                    .with_children(|body| match tab {
+                        WorkshopTab::Swarm => swarm::spawn_swarm_tab(body, catalog, save, snap, ui),
+                        WorkshopTab::BeeIndex => {
+                            swarm::spawn_bee_index_tab(body, catalog, save, ui)
+                        }
+                        WorkshopTab::Shop => shop::spawn_shop_tab(body, catalog, save, snap, ui),
+                        WorkshopTab::Inventory => {
+                            inventory_map_ranks::spawn_inventory_tab(body, catalog, save, ui)
+                        }
+                        WorkshopTab::Map => {
+                            inventory_map_ranks::spawn_map_tab(body, catalog, save, snap)
+                        }
+                        WorkshopTab::Ranks => {
+                            inventory_map_ranks::spawn_ranks_tab(body, catalog, save, ui)
+                        }
+                    });
+            });
+
         overlay
             .spawn((
                 FreeScreenDropZone,
                 Hovered::default(),
                 Node {
                     flex_grow: 1.0,
-                    min_width: Val::Px(120.0),
+                    min_width: Val::Px(100.0),
                     height: Val::Percent(100.0),
                     justify_content: JustifyContent::Center,
                     align_items: AlignItems::Center,
@@ -1845,12 +2086,12 @@ fn spawn_workshop_drawer(
                             ..default()
                         },
                         BackgroundColor(if drag.can_use {
-                            UiPalette::CARD_SUCCESS
+                            UiPalette::BSS_CARD_ACTIVE
                         } else {
                             UiPalette::CARD_DANGER
                         }),
                         BorderColor::all(if drag.can_use {
-                            UiPalette::BORDER_GREEN
+                            UiPalette::BSS_TIER_GRANDMASTER
                         } else {
                             UiPalette::BORDER_RED
                         }),
@@ -1860,7 +2101,9 @@ fn spawn_workshop_drawer(
                             box_node,
                             if drag.can_use {
                                 match lang {
-                                    AppLanguage::Ru => format!("Отпустите, чтобы использовать: {name}"),
+                                    AppLanguage::Ru => {
+                                        format!("Отпустите, чтобы использовать: {name}")
+                                    }
                                     AppLanguage::En => format!("Release to Use: {name}"),
                                 }
                             } else {
@@ -1871,205 +2114,13 @@ fn spawn_workshop_drawer(
                             },
                             15.0,
                             if drag.can_use {
-                                UiPalette::ACCENT_GREEN
+                                UiPalette::BSS_TEXT_DARK
                             } else {
                                 UiPalette::ACCENT_RED
                             },
                         );
                     });
                 }
-            });
-
-        overlay
-            .spawn((
-                animated_panel_components(ui.animate_drawer_open),
-                Node {
-                    width: Val::Px(THEME.ui_design.drawer_width_px),
-                    max_width: Val::Percent(THEME.ui_design.modal_max_width_pct),
-                    height: Val::Percent(100.0),
-                    flex_direction: FlexDirection::Column,
-                    border: UiRect::left(Val::Px(3.0)),
-                    ..default()
-                },
-                BackgroundColor(UiPalette::PANEL_BG),
-                BorderColor::all(UiPalette::BORDER_GOLD),
-            ))
-            .with_children(|drawer| {
-                // Шапка дроуэра с вкладками
-                drawer
-                    .spawn((
-                        Node {
-                            width: Val::Percent(100.0),
-                            padding: UiRect::all(Val::Px(THEME.ui_design.space_3)),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(THEME.ui_design.space_2),
-                            border: UiRect::bottom(Val::Px(2.0)),
-                            ..default()
-                        },
-                        BackgroundColor(UiPalette::PANEL_HEADER),
-                        BorderColor::all(UiPalette::BORDER_WOOD),
-                    ))
-                    .with_children(|hdr| {
-                        hdr.spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|top_row| {
-                            top_row.spawn(Node {
-                                column_gap: Val::Px(THEME.ui_design.space_3),
-                                row_gap: Val::Px(THEME.ui_design.space_1),
-                                flex_wrap: FlexWrap::Wrap,
-                                align_items: AlignItems::Center,
-                                ..default()
-                            })
-                            .with_children(|stats| {
-                                common::spawn_label_shadowed(
-                                    stats,
-                                    format!(
-                                        "{}: {}",
-                                        pick(lang, "Мёд", "Honey"),
-                                        format_num_ui(save.honey, lang)
-                                    ),
-                                    THEME.ui_design.font_body,
-                                    UiPalette::ACCENT_GOLD,
-                                );
-                                common::spawn_label_shadowed(
-                                    stats,
-                                    format!(
-                                        "{}: {}",
-                                        pick(lang, "Билеты", "Tickets"),
-                                        format_num_ui(save.tickets, lang)
-                                    ),
-                                    THEME.ui_design.font_body,
-                                    UiPalette::ACCENT_BLUE,
-                                );
-                                common::spawn_label_shadowed(
-                                    stats,
-                                    format!(
-                                        "{}: {}/{}",
-                                        pick(lang, "Пчёлы", "Bees"),
-                                        save.bees.len(),
-                                        save.hive_slots
-                                    ),
-                                    THEME.ui_design.font_body,
-                                    UiPalette::ACCENT_GREEN,
-                                );
-                            });
-                            common::spawn_action_button(
-                                top_row,
-                                UiAction::CloseDrawer,
-                                pick(lang, "X Закрыть", "X Close"),
-                                common::BtnVariant::Danger,
-                                THEME.ui_design.font_sm,
-                                THEME.ui_design.space_3,
-                                6.0,
-                            );
-                        });
-
-                        // 6 вкладок меню с иконками-префиксами
-                        hdr.spawn(Node {
-                            width: Val::Percent(100.0),
-                            column_gap: Val::Px(6.0),
-                            flex_wrap: FlexWrap::Wrap,
-                            row_gap: Val::Px(6.0),
-                            ..default()
-                        })
-                        .with_children(|tabs| {
-                            let tab_defs: &[(WorkshopTab, &str, &str, u32)] = &[
-                                (
-                                    WorkshopTab::Swarm,
-                                    "[*]",
-                                    pick(lang, "Улей и Яйца", "Hive & Eggs"),
-                                    badges.swarm,
-                                ),
-                                (
-                                    WorkshopTab::BeeIndex,
-                                    "[#]",
-                                    pick(lang, "Индекс пчёл", "Bee Index"),
-                                    0,
-                                ),
-                                (
-                                    WorkshopTab::Shop,
-                                    "[$]",
-                                    pick(lang, "Магазин", "Shop"),
-                                    badges.shop,
-                                ),
-                                (
-                                    WorkshopTab::Inventory,
-                                    "[+]",
-                                    pick(lang, "Сумка и Хотбар", "Bag & Hotbar"),
-                                    badges.inventory,
-                                ),
-                                (
-                                    WorkshopTab::Map,
-                                    "[@]",
-                                    pick(lang, "Карта и Ивенты", "Map & Events"),
-                                    badges.map + badges.new_locations,
-                                ),
-                                (
-                                    WorkshopTab::Ranks,
-                                    "[^]",
-                                    pick(lang, "Ранги и Значки", "Ranks & Badges"),
-                                    badges.ranks,
-                                ),
-                            ];
-                            for &(t, icon, title, count) in tab_defs {
-                                let label = if count > 0 {
-                                    format!("{icon} {title} ({count})")
-                                } else {
-                                    format!("{icon} {title}")
-                                };
-                                let variant = if tab == t {
-                                    common::BtnVariant::Buy
-                                } else {
-                                    common::BtnVariant::Ghost
-                                };
-                                common::spawn_action_button(
-                                    tabs,
-                                    UiAction::ToggleTab(t),
-                                    label,
-                                    variant,
-                                    THEME.ui_design.font_sm,
-                                    10.0,
-                                    6.0,
-                                );
-                            }
-                        });
-                    });
-
-                // Прокручиваемое тело вкладки
-                drawer
-                    .spawn((
-                        UiScrollContainer,
-                        ScrollPosition(Vec2::new(0.0, ui.saved_drawer_scroll_y)),
-                        Node {
-                            width: Val::Percent(100.0),
-                            flex_grow: 1.0,
-                            flex_direction: FlexDirection::Column,
-                            padding: UiRect::all(Val::Px(14.0)),
-                            row_gap: Val::Px(12.0),
-                            overflow: Overflow::scroll_y(),
-                            ..default()
-                        },
-                    ))
-                    .with_children(|body| match tab {
-                        WorkshopTab::Swarm => swarm::spawn_swarm_tab(body, catalog, save, snap, ui),
-                        WorkshopTab::BeeIndex => {
-                            swarm::spawn_bee_index_tab(body, catalog, save, ui)
-                        }
-                        WorkshopTab::Shop => shop::spawn_shop_tab(body, catalog, save, snap, ui),
-                        WorkshopTab::Inventory => {
-                            inventory_map_ranks::spawn_inventory_tab(body, catalog, save, ui)
-                        }
-                        WorkshopTab::Map => {
-                            inventory_map_ranks::spawn_map_tab(body, catalog, save, snap)
-                        }
-                        WorkshopTab::Ranks => {
-                            inventory_map_ranks::spawn_ranks_tab(body, catalog, save)
-                        }
-                    });
             });
     });
 }

@@ -284,8 +284,18 @@ pub fn spawn_pause_modal(
                             help,
                             pick(
                                 lang,
-                                "Клавиши: WASD/Стрелки — Движение | Пробел/ЛКМ — Взмах | E — Взаимодействие | R — Спринклер | C — Мёд",
-                                "Keys: WASD/Arrows Move | Space/LMB Swing | E Interact | R Sprinkler | C Convert",
+                                "Движение: WASD/Стрелки | Прыжок: удерж. Пробел | Взмах: ЛКМ / удерж. Q | [T] Авто-взмах",
+                                "Move: WASD/Arrows | Hold Space: Jump | Swing: LMB / Hold Q | [T] Auto-Swing",
+                            ),
+                            d.font_xs,
+                            UiPalette::TEXT,
+                        );
+                        spawn_label(
+                            help,
+                            pick(
+                                lang,
+                                "Камера: [Shift] Shift Lock | ПКМ/СКМ — Обзор | Колесо / (-/=) — Зум | , / . — Поворот 45° | PgUp/PgDn — Наклон | [V] За спину",
+                                "Camera: [Shift] Shift Lock | RMB/MMB Orbit | Wheel / (-/=) Zoom | ,/. Turn 45° | PgUp/PgDn Pitch | [V] Behind Hero",
                             ),
                             d.font_xs,
                             UiPalette::TEXT_MUTED,
@@ -294,8 +304,8 @@ pub fn spawn_pause_modal(
                             help,
                             pick(
                                 lang,
-                                "Меню: [H] Улей | [J] Индекс | [B] Магазин | [I] Сумка | [G] Карта | [K] Ранги | [1-0] Хотбар | [Esc] Пауза",
-                                "Menus: [H] Hive | [J] Index | [B] Shop | [I] Bag | [G] Map | [K] Ranks | [1-0] Hotbar | [Esc] Pause",
+                                "Действия: [E]/[F] Взаимодействие | [R] Спринклер | [C] Мёд | Меню: [H] Улей [G] Карта [J] Пчёлы [K] Значки [B] Магазин [I] Сумка | [1-0] | [Esc/P]",
+                                "Actions: [E]/[F] Interact | [R] Sprinkler | [C] Convert | Menus: [H] Hive [G] Map [J] Bees [K] Badges [B] Shop [I] Bag | [1-0] | [Esc/P]",
                             ),
                             d.font_xs,
                             UiPalette::TEXT_MUTED,

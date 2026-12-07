@@ -10,6 +10,7 @@ use bevy::prelude::*;
 pub struct ColorMeshBuilder {
     positions: Vec<[f32; 3]>,
     normals: Vec<[f32; 3]>,
+    uvs: Vec<[f32; 2]>,
     colors: Vec<[f32; 4]>,
     indices: Vec<u32>,
 }
@@ -56,16 +57,41 @@ impl ColorMeshBuilder {
         outward_hint: Vec3,
         color: Color,
     ) {
+        self.push_tri_oriented_uv(
+            a,
+            b,
+            c,
+            [0.0, 0.0],
+            [0.0, 0.0],
+            [0.0, 0.0],
+            outward_hint,
+            color,
+        );
+    }
+
+    /// Добавляет треугольник с явными UV-координатами и автоматической корректировкой порядка обхода.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_tri_oriented_uv(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        c: Vec3,
+        uv_a: [f32; 2],
+        uv_b: [f32; 2],
+        uv_c: [f32; 2],
+        outward_hint: Vec3,
+        color: Color,
+    ) {
         let mut ab = b - a;
         let mut ac = c - a;
         let mut n = ab.cross(ac);
-        let (vb, vc) = if n.dot(outward_hint) < 0.0 {
+        let (vb, vc, uvb, uvc) = if n.dot(outward_hint) < 0.0 {
             ab = c - a;
             ac = b - a;
             n = ab.cross(ac);
-            (c, b)
+            (c, b, uv_c, uv_b)
         } else {
-            (b, c)
+            (b, c, uv_b, uv_c)
         };
         let n_arr = n.normalize_or_zero().to_array();
         let c_arr = Self::color_rgba(color);
@@ -73,6 +99,7 @@ impl ColorMeshBuilder {
         self.positions
             .extend_from_slice(&[a.to_array(), vb.to_array(), vc.to_array()]);
         self.normals.extend_from_slice(&[n_arr, n_arr, n_arr]);
+        self.uvs.extend_from_slice(&[uv_a, uvb, uvc]);
         self.colors.extend_from_slice(&[c_arr, c_arr, c_arr]);
         self.indices.extend_from_slice(&[base, base + 1, base + 2]);
     }
@@ -89,6 +116,123 @@ impl ColorMeshBuilder {
     ) {
         self.push_tri_oriented(a, b, c, outward_hint, color);
         self.push_tri_oriented(a, c, d, outward_hint, color);
+    }
+
+    /// Добавляет четырёхугольник `(a, b, c, d)` с явными UV-координатами.
+    #[allow(clippy::too_many_arguments)]
+    pub fn push_quad_oriented_uv(
+        &mut self,
+        a: Vec3,
+        b: Vec3,
+        c: Vec3,
+        d: Vec3,
+        uv_a: [f32; 2],
+        uv_b: [f32; 2],
+        uv_c: [f32; 2],
+        uv_d: [f32; 2],
+        outward_hint: Vec3,
+        color: Color,
+    ) {
+        self.push_tri_oriented_uv(a, b, c, uv_a, uv_b, uv_c, outward_hint, color);
+        self.push_tri_oriented_uv(a, c, d, uv_a, uv_c, uv_d, outward_hint, color);
+    }
+
+    /// Добавляет куб с текстурированной верхней гранью (`+Y` получает UV `0.015..0.968`)
+    /// и вершинным цветом стенок (`UV = [0.992, 0.992]` на белый угловой тексель).
+    pub fn push_textured_top_box(
+        &mut self,
+        center: Vec3,
+        size: Vec3,
+        side_col: Color,
+        top_col: Color,
+    ) {
+        let hx = size.x * 0.5;
+        let hy = size.y * 0.5;
+        let hz = size.z * 0.5;
+        let p000 = center + Vec3::new(-hx, -hy, -hz);
+        let p100 = center + Vec3::new(hx, -hy, -hz);
+        let p110 = center + Vec3::new(hx, hy, -hz);
+        let p010 = center + Vec3::new(-hx, hy, -hz);
+        let p001 = center + Vec3::new(-hx, -hy, hz);
+        let p101 = center + Vec3::new(hx, -hy, hz);
+        let p111 = center + Vec3::new(hx, hy, hz);
+        let p011 = center + Vec3::new(-hx, hy, hz);
+
+        let white_uv = [0.992, 0.992];
+        // Верхняя грань с изображением цветка (область 62x62 без белого углового пикселя)
+        self.push_quad_oriented_uv(
+            p010,
+            p110,
+            p111,
+            p011,
+            [0.015, 0.015],
+            [0.968, 0.015],
+            [0.968, 0.968],
+            [0.015, 0.968],
+            Vec3::Y,
+            Self::lit_color(top_col, Vec3::Y),
+        );
+        // Низ и боковые стенки
+        self.push_quad_oriented_uv(
+            p001,
+            p101,
+            p100,
+            p000,
+            white_uv,
+            white_uv,
+            white_uv,
+            white_uv,
+            Vec3::NEG_Y,
+            Self::lit_color(side_col, Vec3::NEG_Y),
+        );
+        self.push_quad_oriented_uv(
+            p001,
+            p011,
+            p111,
+            p101,
+            white_uv,
+            white_uv,
+            white_uv,
+            white_uv,
+            Vec3::Z,
+            Self::lit_color(side_col, Vec3::Z),
+        );
+        self.push_quad_oriented_uv(
+            p100,
+            p110,
+            p010,
+            p000,
+            white_uv,
+            white_uv,
+            white_uv,
+            white_uv,
+            Vec3::NEG_Z,
+            Self::lit_color(side_col, Vec3::NEG_Z),
+        );
+        self.push_quad_oriented_uv(
+            p101,
+            p111,
+            p110,
+            p100,
+            white_uv,
+            white_uv,
+            white_uv,
+            white_uv,
+            Vec3::X,
+            Self::lit_color(side_col, Vec3::X),
+        );
+        self.push_quad_oriented_uv(
+            p000,
+            p010,
+            p011,
+            p001,
+            white_uv,
+            white_uv,
+            white_uv,
+            white_uv,
+            Vec3::NEG_X,
+            Self::lit_color(side_col, Vec3::NEG_X),
+        );
     }
 
     /// Добавляет параллелепипед со скруглённым ощущением или строгий `Cuboid`, центрированный по `center`.
@@ -608,7 +752,7 @@ impl ColorMeshBuilder {
         self.push_tri_oriented(f_c, f_r, tip, Vec3::NEG_Y, under_tip);
     }
 
-    /// Собирает готовый `Mesh` с `ATTRIBUTE_POSITION`, `ATTRIBUTE_NORMAL`, `ATTRIBUTE_COLOR`.
+    /// Собирает готовый `Mesh` с `ATTRIBUTE_POSITION`, `ATTRIBUTE_NORMAL`, `ATTRIBUTE_UV_0`, `ATTRIBUTE_COLOR`.
     pub fn build(self) -> Mesh {
         let mut mesh = Mesh::new(
             PrimitiveTopology::TriangleList,
@@ -616,6 +760,7 @@ impl ColorMeshBuilder {
         );
         mesh.insert_attribute(Mesh::ATTRIBUTE_POSITION, self.positions);
         mesh.insert_attribute(Mesh::ATTRIBUTE_NORMAL, self.normals);
+        mesh.insert_attribute(Mesh::ATTRIBUTE_UV_0, self.uvs);
         mesh.insert_attribute(Mesh::ATTRIBUTE_COLOR, self.colors);
         mesh.insert_indices(Indices::U32(self.indices));
         mesh

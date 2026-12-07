@@ -1,4 +1,4 @@
-//! Вкладки «Сумка и Хотбар», «Карта и Ивенты» и «Ранги и Значки».
+//! Вкладки «Сумка и Хотбар», «Карта и Ивенты» и «Ранги и Значки» в стиле BSS.
 
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -31,12 +31,15 @@ use crate::i18n::{format_cooldown_ui, format_num_ui, hotbar_short_label};
 use crate::theme::{parse_theme_color_or, THEME};
 
 use super::common::{
-    dominant_color_ui, now_epoch_ms, spawn_action_button, spawn_badge, spawn_gear_icon,
-    spawn_honey_drop_icon, spawn_label, spawn_pollen_flower_icon, spawn_progress_bar,
-    spawn_rank_crest_icon, spawn_resource_pip_icon, spawn_sticker_icon, BtnVariant, ButtonBaseBg,
+    bss_badge_rank_meta, bss_readable_accent, dominant_color_ui, now_epoch_ms, spawn_action_button,
+    spawn_badge, spawn_bss_checkbox, spawn_bss_circle_badge, spawn_bss_pill,
+    spawn_bss_progress_bar, spawn_gear_icon, spawn_honey_drop_icon, spawn_icon_action_button,
+    spawn_label, spawn_label_shadowed, spawn_pollen_flower_icon, spawn_rank_crest_icon,
+    spawn_resource_pip_icon, spawn_sticker_icon, BtnVariant, BssBadgeVisual, ButtonBaseBg,
     GearIconKind, UiPalette,
 };
-use super::{DraggableBagItem, HotbarSlotDropTarget, UiAction, UiState};
+use super::hud::HudHoverTooltip;
+use super::{DraggableBagItem, HotbarSlotDropTarget, UiAction, UiState, WorkshopTab};
 
 fn section_box(
     parent: &mut ChildSpawnerCommands,
@@ -48,19 +51,42 @@ fn section_box(
         .spawn((
             Node {
                 width: Val::Percent(100.0),
-                padding: UiRect::all(Val::Px(d.space_3)),
+                padding: UiRect::all(Val::Px(d.space_2)),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(d.space_2),
-                border: UiRect::all(Val::Px(2.0)),
-                border_radius: BorderRadius::all(Val::Px(d.radius_md)),
+                border: UiRect::all(Val::Px(1.5)),
+                border_radius: BorderRadius::all(Val::Px(8.0)),
                 ..default()
             },
-            BackgroundColor(UiPalette::CARD_BG),
-            BorderColor::all(UiPalette::BORDER_WOOD),
+            BackgroundColor(UiPalette::BSS_CARD_BG),
+            BorderColor::all(UiPalette::BSS_CARD_BORDER),
         ))
         .with_children(|card| {
-            spawn_label(card, title, d.font_subtitle, UiPalette::ACCENT_GOLD);
+            spawn_label(card, title, d.font_subtitle, UiPalette::BSS_TEXT_DARK);
             build(card);
+        });
+}
+
+fn spawn_bss_strip_header(
+    parent: &mut ChildSpawnerCommands,
+    title: impl Into<String>,
+    right_text: impl Into<String>,
+) {
+    parent
+        .spawn((
+            Node {
+                width: Val::Percent(100.0),
+                padding: UiRect::axes(Val::Px(10.0), Val::Px(4.0)),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                border_radius: BorderRadius::all(Val::Px(4.0)),
+                ..default()
+            },
+            BackgroundColor(UiPalette::BSS_HEADER_STRIP),
+        ))
+        .with_children(|strip| {
+            spawn_label(strip, title, 14.0, UiPalette::BSS_TEXT_DARK);
+            spawn_label(strip, right_text, 13.5, UiPalette::BSS_TEXT_DARK);
         });
 }
 
@@ -75,10 +101,393 @@ pub fn spawn_inventory_tab(
     ui: &UiState,
 ) {
     let lang = save.resolved_language();
-
-    // Настройка слотов хотбара (только активные применяемые предметы)
+    let d = THEME.ui_design;
     let slots = get_hotbar_slots(catalog, save);
-    section_box(parent, pick(lang, "Хотбар", "Hotbar"), |sec| {
+
+    // Верхние кнопки быстрого перехода (как в BSS: Sticker Book / Hive & Bees) + чекбокс Grid View
+    parent
+        .spawn(Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(6.0),
+            ..default()
+        })
+        .with_children(|top| {
+            top.spawn(Node {
+                width: Val::Percent(100.0),
+                column_gap: Val::Px(8.0),
+                row_gap: Val::Px(6.0),
+                flex_wrap: FlexWrap::Wrap,
+                align_items: AlignItems::Center,
+                ..default()
+            })
+            .with_children(|pills| {
+                spawn_icon_action_button(
+                    pills,
+                    UiAction::ToggleTab(WorkshopTab::Ranks),
+                    pick(lang, "Значки и Стикеры", "Sticker Book"),
+                    BtnVariant::BssBuyGold,
+                    12.5,
+                    12.0,
+                    6.0,
+                    |btn, fg| {
+                        spawn_rank_crest_icon(btn, 18.0, fg);
+                    },
+                );
+                spawn_icon_action_button(
+                    pills,
+                    UiAction::ToggleTab(WorkshopTab::Swarm),
+                    pick(lang, "Улей и Пчёлы", "Hive & Bees"),
+                    BtnVariant::BssMint,
+                    12.5,
+                    12.0,
+                    6.0,
+                    |btn, fg| {
+                        spawn_gear_icon(btn, 18.0, GearIconKind::Backpack, fg, UiPalette::BSS_PILL_GOLD);
+                    },
+                );
+            });
+
+            top.spawn(Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                flex_wrap: FlexWrap::Wrap,
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|ctrl| {
+                spawn_bss_checkbox(
+                    ctrl,
+                    UiAction::ToggleInventoryGridView,
+                    ui.inventory_grid_view,
+                    pick(lang, "Сетка", "Grid View"),
+                    Color::WHITE,
+                );
+                spawn_label_shadowed(
+                    ctrl,
+                    pick(lang, "Тяните предмет за панель", "Drag item outside to use"),
+                    11.0,
+                    UiPalette::BSS_CARD_BG,
+                );
+            });
+        });
+
+    // Собираем полный список предметов для BSS-сетки и списка
+    let mut item_rows: Vec<(ItemId, bool)> = Vec::new();
+    for &iid in &ACTIVE_USABLE_ITEMS {
+        if !item_rows.iter().any(|(id, _)| *id == iid) {
+            item_rows.push((iid, true));
+        }
+    }
+    for &iid in &RESOURCE_ITEMS {
+        if !item_rows.iter().any(|(id, _)| *id == iid) && get_item_count(catalog, save, iid) > 0 {
+            item_rows.push((iid, false));
+        }
+    }
+
+    if ui.inventory_grid_view {
+        parent
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                display: Display::Grid,
+                grid_template_columns: vec![RepeatedGridTrack::flex(4, 1.0)],
+                column_gap: Val::Px(7.0),
+                row_gap: Val::Px(7.0),
+                ..default()
+            })
+            .with_children(|grid| {
+                for &(item_id, is_active) in &item_rows {
+                    let count = get_item_count(catalog, save, item_id);
+                    let name = item_name(catalog, item_id, lang);
+                    let desc = item_description(catalog, item_id, lang);
+                    let item_col = catalog
+                        .equipment
+                        .unified_item_defs
+                        .get(&item_id)
+                        .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                        .unwrap_or(UiPalette::ACCENT_GOLD);
+                    let assignable_id = if is_active {
+                        item_id_to_hotbar_assignable(item_id)
+                    } else {
+                        None
+                    };
+                    let is_dragging = ui.bag_drag.is_some_and(|dr| dr.item_id == item_id);
+                    let is_picked =
+                        assignable_id.is_some_and(|aid| ui.hotbar_assign_item == Some(aid));
+                    let hotkey_tag = assignable_id.and_then(|aid| {
+                        slots.iter().position(|&s| s == aid).map(|idx| {
+                            let k = if idx == 9 { 0 } else { idx + 1 };
+                            format!("[{k}]")
+                        })
+                    });
+
+                    let mut tip_lines = vec![(desc.to_string(), UiPalette::TEXT)];
+                    tip_lines.push((
+                        match lang {
+                            AppLanguage::Ru => format!("В наличии: {count}"),
+                            AppLanguage::En => format!("Owned: {count}"),
+                        },
+                        UiPalette::ACCENT_GOLD,
+                    ));
+                    if is_active {
+                        tip_lines.push((
+                            pick(
+                                lang,
+                                "Перетащите за панель для применения или на слот [1-0]",
+                                "Drag outside panel to use or onto hotbar [1-0]",
+                            )
+                            .to_string(),
+                            UiPalette::ACCENT_GREEN,
+                        ));
+                    }
+
+                    let mut ent = grid.spawn((
+                        Hovered::default(),
+                        HudHoverTooltip {
+                            key: format!("bag_{item_id:?}_{count}"),
+                            title: name.to_string(),
+                            title_color: item_col,
+                            lines: tip_lines,
+                        },
+                        Node {
+                            width: Val::Percent(100.0),
+                            min_height: Val::Px(88.0),
+                            position_type: PositionType::Relative,
+                            padding: UiRect::all(Val::Px(6.0)),
+                            align_items: AlignItems::Center,
+                            justify_content: JustifyContent::Center,
+                            border: UiRect::all(Val::Px(if is_dragging || is_picked { 2.5 } else { 1.5 })),
+                            border_radius: BorderRadius::all(Val::Px(8.0)),
+                            ..default()
+                        },
+                        BackgroundColor(if is_dragging || is_picked {
+                            UiPalette::BSS_CARD_GOLD
+                        } else {
+                            UiPalette::BSS_CARD_BG
+                        }),
+                        BorderColor::all(if is_dragging || is_picked {
+                            UiPalette::BSS_PILL_GOLD
+                        } else {
+                            UiPalette::BSS_CARD_BORDER
+                        }),
+                    ));
+                    if is_active {
+                        ent.insert(DraggableBagItem {
+                            item_id,
+                            assignable_id,
+                            can_use: count > 0,
+                        });
+                    }
+                    ent.with_children(|tile| {
+                        spawn_resource_pip_icon(tile, 42.0, item_id, item_col);
+
+                        if is_active && count == 0 {
+                            tile.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    right: Val::Px(4.0),
+                                    top: Val::Px(4.0),
+                                    padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(UiPalette::BSS_OFF_BADGE),
+                            ))
+                            .with_children(|off| {
+                                spawn_label_shadowed(off, "OFF", 9.5, Color::WHITE);
+                            });
+                        }
+
+                        if let Some(hk) = hotkey_tag {
+                            tile.spawn((
+                                Node {
+                                    position_type: PositionType::Absolute,
+                                    left: Val::Px(4.0),
+                                    top: Val::Px(4.0),
+                                    padding: UiRect::axes(Val::Px(3.5), Val::Px(1.0)),
+                                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(UiPalette::BSS_TOOLTIP_BG),
+                            ))
+                            .with_children(|tag| {
+                                spawn_label(tag, hk, 9.5, UiPalette::ACCENT_GOLD);
+                            });
+                        }
+
+                        if count > 0 || !is_active {
+                            tile.spawn(Node {
+                                position_type: PositionType::Absolute,
+                                right: Val::Px(5.0),
+                                bottom: Val::Px(2.0),
+                                ..default()
+                            })
+                            .with_children(|cnt| {
+                                spawn_label_shadowed(cnt, format!("x{count}"), 13.0, Color::WHITE);
+                            });
+                        }
+                    });
+                }
+            });
+    } else {
+        parent
+            .spawn(Node {
+                width: Val::Percent(100.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(6.0),
+                ..default()
+            })
+            .with_children(|list| {
+                for &(item_id, is_active) in &item_rows {
+                    let count = get_item_count(catalog, save, item_id);
+                    let name = item_name(catalog, item_id, lang);
+                    let desc = item_description(catalog, item_id, lang);
+                    let item_col = catalog
+                        .equipment
+                        .unified_item_defs
+                        .get(&item_id)
+                        .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
+                        .unwrap_or(UiPalette::ACCENT_GOLD);
+                    let assignable_id = if is_active {
+                        item_id_to_hotbar_assignable(item_id)
+                    } else {
+                        None
+                    };
+                    let is_dragging = ui.bag_drag.is_some_and(|dr| dr.item_id == item_id);
+                    let is_picked =
+                        assignable_id.is_some_and(|aid| ui.hotbar_assign_item == Some(aid));
+
+                    let mut row_ent = list.spawn((
+                        Hovered::default(),
+                        HudHoverTooltip {
+                            key: format!("bag_list_{item_id:?}_{count}"),
+                            title: name.to_string(),
+                            title_color: item_col,
+                            lines: vec![
+                                (desc.to_string(), UiPalette::TEXT),
+                                (
+                                    match lang {
+                                        AppLanguage::Ru => format!("В наличии: {count}"),
+                                        AppLanguage::En => format!("Owned: {count}"),
+                                    },
+                                    UiPalette::ACCENT_GOLD,
+                                ),
+                            ],
+                        },
+                        Node {
+                            width: Val::Percent(100.0),
+                            column_gap: Val::Px(6.0),
+                            align_items: AlignItems::Stretch,
+                            ..default()
+                        },
+                    ));
+                    if is_active {
+                        row_ent.insert(DraggableBagItem {
+                            item_id,
+                            assignable_id,
+                            can_use: count > 0,
+                        });
+                    }
+                    row_ent.with_children(|row| {
+                        // Левая квадратная плитка иконки со счётчиком
+                        row.spawn((
+                            Node {
+                                width: Val::Px(74.0),
+                                min_height: Val::Px(74.0),
+                                flex_shrink: 0.0,
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(6.0)),
+                                ..default()
+                            },
+                            BackgroundColor(if is_dragging || is_picked {
+                                UiPalette::BSS_CARD_GOLD
+                            } else {
+                                UiPalette::BSS_CARD_SUBTLE
+                            }),
+                            BorderColor::all(UiPalette::BSS_CARD_BORDER),
+                        ))
+                        .with_children(|icon_tile| {
+                            spawn_resource_pip_icon(icon_tile, 42.0, item_id, item_col);
+                            if is_active && count == 0 {
+                                icon_tile
+                                    .spawn((
+                                        Node {
+                                            position_type: PositionType::Absolute,
+                                            right: Val::Px(3.0),
+                                            top: Val::Px(3.0),
+                                            padding: UiRect::axes(Val::Px(4.0), Val::Px(1.0)),
+                                            border_radius: BorderRadius::all(Val::Px(3.0)),
+                                            ..default()
+                                        },
+                                        BackgroundColor(UiPalette::BSS_OFF_BADGE),
+                                    ))
+                                    .with_children(|off| {
+                                        spawn_label_shadowed(off, "OFF", 9.0, Color::WHITE);
+                                    });
+                            }
+                            if count > 0 || !is_active {
+                                icon_tile
+                                    .spawn(Node {
+                                        position_type: PositionType::Absolute,
+                                        right: Val::Px(4.0),
+                                        bottom: Val::Px(2.0),
+                                        ..default()
+                                    })
+                                    .with_children(|cnt| {
+                                        spawn_label_shadowed(cnt, format!("x{count}"), 12.5, Color::WHITE);
+                                    });
+                            }
+                        });
+
+                        // Правая светлая карточка с заголовком и описанием по центру
+                        row.spawn((
+                            Node {
+                                flex_grow: 1.0,
+                                min_width: Val::Px(0.0),
+                                min_height: Val::Px(74.0),
+                                padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                                flex_direction: FlexDirection::Column,
+                                justify_content: JustifyContent::Center,
+                                align_items: AlignItems::Center,
+                                row_gap: Val::Px(3.0),
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(6.0)),
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::BSS_CARD_BG),
+                            BorderColor::all(UiPalette::BSS_CARD_BORDER),
+                        ))
+                        .with_children(|info| {
+                            info.spawn((
+                                Text::new(name),
+                                TextFont {
+                                    font_size: FontSize::Px(14.0),
+                                    ..default()
+                                },
+                                TextColor(UiPalette::BSS_TEXT_DARK),
+                                TextLayout::new_with_justify(Justify::Center),
+                            ));
+                            info.spawn((
+                                Text::new(desc),
+                                TextFont {
+                                    font_size: FontSize::Px(d.font_xs),
+                                    ..default()
+                                },
+                                TextColor(UiPalette::BSS_TEXT_MUTED),
+                                TextLayout::new_with_justify(Justify::Center),
+                            ));
+                        });
+                    });
+                }
+            });
+    }
+
+    // Настройка слотов хотбара [1-0]
+    section_box(parent, pick(lang, "Настройка хотбара [1–0]", "Hotbar Slots [1-0]"), |sec| {
         if let Some(picked) = ui.hotbar_assign_item {
             spawn_label(
                 sec,
@@ -90,14 +499,15 @@ pub fn spawn_inventory_tab(
                         format!("Picked [{}]", hotbar_short_label(catalog, picked, lang))
                     }
                 },
-                THEME.ui_design.font_xs,
-                UiPalette::ACCENT_BLUE,
+                d.font_xs,
+                bss_readable_accent(UiPalette::ACCENT_BLUE),
             );
         }
         sec.spawn(Node {
+            width: Val::Percent(100.0),
             flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(6.0),
-            row_gap: Val::Px(6.0),
+            column_gap: Val::Px(5.0),
+            row_gap: Val::Px(5.0),
             ..default()
         })
         .with_children(|row| {
@@ -107,14 +517,13 @@ pub fn spawn_inventory_tab(
                     .map(|iid| get_item_count(catalog, save, iid))
                     .unwrap_or(0);
                 let variant = if ui.hotbar_assign_item.is_some()
-                    || ui.bag_drag.is_some_and(|d| d.active && d.assignable_id.is_some())
+                    || ui.bag_drag.is_some_and(|dg| dg.active && dg.assignable_id.is_some())
                 {
                     BtnVariant::Info
                 } else {
-                    BtnVariant::Ghost
+                    BtnVariant::BssLight
                 };
                 let (bg, border, fg) = variant.colors();
-                let d = THEME.ui_design;
                 row.spawn((
                     UiButton,
                     Hovered::default(),
@@ -123,9 +532,9 @@ pub fn spawn_inventory_tab(
                     UiAction::AssignOrSwapHotbarSlot(idx),
                     HotbarSlotDropTarget(idx),
                     Node {
-                        padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
-                        column_gap: Val::Px(6.0),
-                        border: UiRect::new(Val::Px(2.0), Val::Px(2.0), Val::Px(2.0), Val::Px(4.0)),
+                        padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                        column_gap: Val::Px(5.0),
+                        border: UiRect::new(Val::Px(1.5), Val::Px(1.5), Val::Px(1.5), Val::Px(3.0)),
                         border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
                         align_items: AlignItems::Center,
                         justify_content: JustifyContent::Center,
@@ -142,14 +551,14 @@ pub fn spawn_inventory_tab(
                             .get(&iid)
                             .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
                             .unwrap_or(UiPalette::ACCENT_GOLD);
-                        spawn_resource_pip_icon(btn, 16.0, iid, item_col);
+                        spawn_resource_pip_icon(btn, 15.0, iid, item_col);
                     } else {
                         spawn_gear_icon(
                             btn,
-                            16.0,
+                            15.0,
                             GearIconKind::Sprinkler,
                             UiPalette::ACCENT_BLUE,
-                            UiPalette::TEXT,
+                            fg,
                         );
                     }
                     btn.spawn((
@@ -158,7 +567,7 @@ pub fn spawn_inventory_tab(
                             hotbar_short_label(catalog, slot_id, lang)
                         )),
                         TextFont {
-                            font_size: FontSize::Px(d.font_sm),
+                            font_size: FontSize::Px(11.0),
                             ..default()
                         },
                         TextColor(fg),
@@ -168,13 +577,13 @@ pub fn spawn_inventory_tab(
         });
 
         sec.spawn(Node {
+            width: Val::Percent(100.0),
             flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(THEME.ui_design.space_2),
-            row_gap: Val::Px(THEME.ui_design.space_2),
+            column_gap: Val::Px(5.0),
+            row_gap: Val::Px(5.0),
             ..default()
         })
         .with_children(|choices| {
-            let d = THEME.ui_design;
             for &cand in &catalog.equipment.hotbar_assignable_items {
                 let active = ui.hotbar_assign_item == Some(cand);
                 spawn_action_button(
@@ -182,19 +591,19 @@ pub fn spawn_inventory_tab(
                     UiAction::PickHotbarAssignItem(if active { None } else { Some(cand) }),
                     hotbar_short_label(catalog, cand, lang),
                     if active {
-                        BtnVariant::Buy
+                        BtnVariant::BssBuyGold
                     } else {
-                        BtnVariant::Ghost
+                        BtnVariant::BssLight
                     },
-                    d.font_xs,
-                    8.0,
-                    5.0,
+                    10.5,
+                    7.0,
+                    4.0,
                 );
             }
         });
     });
 
-    // Тритовая станция в сумке: покупка произвольного количества + равномерная прокачка роя
+    // Лакомства и ровная прокачка роя
     let treats_owned = get_item_count(catalog, save, ItemId::Treat);
     let star_treats_owned = get_item_count(catalog, save, ItemId::StarTreat);
     let qty = ui.custom_treat_amount;
@@ -207,12 +616,12 @@ pub fn spawn_inventory_tab(
         parent,
         &match lang {
             AppLanguage::Ru => format!(
-                "Лакомства и ровная прокачка роя (Лакомства: {} | Звёздные: {})",
+                "Лакомства и прокачка (Лак.: {} | Зв.: {})",
                 format_num_ui(treats_owned as f64, lang),
                 format_num_ui(star_treats_owned as f64, lang)
             ),
             AppLanguage::En => format!(
-                "Treats & Uniform Swarm Leveling (Treats: {} | Star Treats: {})",
+                "Treats & Swarm Leveling (Treats: {} | Star: {})",
                 format_num_ui(treats_owned as f64, lang),
                 format_num_ui(star_treats_owned as f64, lang)
             ),
@@ -222,22 +631,23 @@ pub fn spawn_inventory_tab(
                 sec,
                 match lang {
                     AppLanguage::Ru => format!(
-                        "Уровни улья: Ур. {min_lvl} .. Ур. {} (Макс. Ур. {}) | {} мёда / лакомство",
+                        "Уровни: Ур. {min_lvl}..{} (Макс {}) | {} М/шт.",
                         prev_same.highest_level,
                         catalog.constants.max_bee_level,
                         format_num_ui(catalog.constants.treat_cost_honey, lang)
                     ),
                     AppLanguage::En => format!(
-                        "Hive Level Range: Lvl {min_lvl} .. Lvl {} (Max Lvl {}) | {} Honey / Treat",
+                        "Hive Levels: Lv {min_lvl}..{} (Max {}) | {} H/Treat",
                         prev_same.highest_level,
                         catalog.constants.max_bee_level,
                         format_num_ui(catalog.constants.treat_cost_honey, lang)
                     ),
                 },
-                THEME.ui_design.font_xs,
-                UiPalette::TEXT_MUTED,
+                d.font_xs,
+                UiPalette::BSS_TEXT_MUTED,
             );
             sec.spawn(Node {
+                width: Val::Percent(100.0),
                 flex_wrap: FlexWrap::Wrap,
                 column_gap: Val::Px(5.0),
                 row_gap: Val::Px(5.0),
@@ -250,23 +660,23 @@ pub fn spawn_inventory_tab(
                     UiAction::ToggleTreatInputActive,
                     if ui.treat_input_active {
                         match lang {
-                            AppLanguage::Ru => format!("Кол-во: [{qty}_] (ввод 0-9)"),
-                            AppLanguage::En => format!("Qty: [{qty}_] (Type 0-9)"),
+                            AppLanguage::Ru => format!("Кол-во: [{qty}_] (0-9)"),
+                            AppLanguage::En => format!("Qty: [{qty}_] (0-9)"),
                         }
                     } else {
                         match lang {
-                            AppLanguage::Ru => format!("Кол-во: {qty} (нажмите для ввода)"),
-                            AppLanguage::En => format!("Qty: {qty} (Click to type)"),
+                            AppLanguage::Ru => format!("Кол-во: {qty} (ввод)"),
+                            AppLanguage::En => format!("Qty: {qty} (type)"),
                         }
                     },
                     if ui.treat_input_active {
                         BtnVariant::Info
                     } else {
-                        BtnVariant::Ghost
+                        BtnVariant::BssLight
                     },
-                    11.5,
+                    11.0,
                     8.0,
-                    5.0,
+                    4.0,
                 );
                 for &(delta, label) in &[
                     (-100, "-100"),
@@ -281,8 +691,8 @@ pub fn spawn_inventory_tab(
                         row,
                         UiAction::AdjustCustomTreatAmount(delta),
                         label,
-                        BtnVariant::Ghost,
-                        11.0,
+                        BtnVariant::BssLight,
+                        10.5,
                         6.0,
                         4.0,
                     );
@@ -291,8 +701,8 @@ pub fn spawn_inventory_tab(
                     row,
                     UiAction::SetMaxAffordableTreatAmount,
                     pick(lang, "Макс", "Max"),
-                    BtnVariant::Ghost,
-                    11.0,
+                    BtnVariant::BssLight,
+                    10.5,
                     7.0,
                     4.0,
                 );
@@ -301,28 +711,29 @@ pub fn spawn_inventory_tab(
                     UiAction::BuyTreatsAmount(qty),
                     match lang {
                         AppLanguage::Ru => format!(
-                            "Купить {} лак. ({} мёда)",
+                            "Купить {} ({} М)",
                             format_num_ui(qty as f64, lang),
                             format_num_ui(custom_cost, lang)
                         ),
                         AppLanguage::En => format!(
-                            "Buy {} Treats ({} H)",
+                            "Buy {} ({} H)",
                             format_num_ui(qty as f64, lang),
                             format_num_ui(custom_cost, lang)
                         ),
                     },
                     if qty > 0 && save.honey >= custom_cost {
-                        BtnVariant::Buy
+                        BtnVariant::BssBuyGold
                     } else {
                         BtnVariant::Disabled
                     },
-                    11.5,
+                    11.0,
                     9.0,
                     5.0,
                 );
             });
 
             sec.spawn(Node {
+                width: Val::Percent(100.0),
                 flex_wrap: FlexWrap::Wrap,
                 column_gap: Val::Px(6.0),
                 row_gap: Val::Px(6.0),
@@ -332,19 +743,19 @@ pub fn spawn_inventory_tab(
             .with_children(|row| {
                 let same_label = if prev_same.treats_needed == 0 {
                     match lang {
-                        AppLanguage::Ru => format!("Все пчёлы Ур. {}", prev_same.highest_level),
-                        AppLanguage::En => format!("All Bees at Lvl {}", prev_same.highest_level),
+                        AppLanguage::Ru => format!("Все Ур. {}", prev_same.highest_level),
+                        AppLanguage::En => format!("All Lv {}", prev_same.highest_level),
                     }
                 } else {
                     match lang {
                         AppLanguage::Ru => format!(
-                            "Подтянуть всех до Ур. {} ({} пчёл | Нужно {} лак.)",
+                            "Подтянуть до Ур. {} ({} пч. | {} лак.)",
                             prev_same.target_level,
                             prev_same.bees_affected,
                             format_num_ui(prev_same.treats_needed as f64, lang)
                         ),
                         AppLanguage::En => format!(
-                            "Level All to Lvl {} ({} bees | Need {} Treats)",
+                            "Level All to {} ({} bees | {} Treats)",
                             prev_same.target_level,
                             prev_same.bees_affected,
                             format_num_ui(prev_same.treats_needed as f64, lang)
@@ -363,26 +774,26 @@ pub fn spawn_inventory_tab(
                     UiAction::LevelBeesUniformly(false),
                     same_label,
                     same_variant,
-                    11.5,
-                    9.0,
+                    11.0,
+                    8.0,
                     5.0,
                 );
 
                 let plus_label = if prev_plus.treats_needed == 0 {
                     match lang {
-                        AppLanguage::Ru => format!("Макс. уровень пчёл {}", prev_plus.target_level),
-                        AppLanguage::En => format!("Max Bee Lvl {}", prev_plus.target_level),
+                        AppLanguage::Ru => format!("Макс. ур. {}", prev_plus.target_level),
+                        AppLanguage::En => format!("Max Lv {}", prev_plus.target_level),
                     }
                 } else {
                     match lang {
                         AppLanguage::Ru => format!(
-                            "Поднять всех до Ур. {} +1 ({} пчёл | Нужно {} лак.)",
+                            "Все до Ур. {} +1 ({} пч. | {} лак.)",
                             prev_plus.target_level,
                             prev_plus.bees_affected,
                             format_num_ui(prev_plus.treats_needed as f64, lang)
                         ),
                         AppLanguage::En => format!(
-                            "Level All to Lvl {} +1 ({} bees | Need {} Treats)",
+                            "Level All {} +1 ({} bees | {} Treats)",
                             prev_plus.target_level,
                             prev_plus.bees_affected,
                             format_num_ui(prev_plus.treats_needed as f64, lang)
@@ -392,7 +803,7 @@ pub fn spawn_inventory_tab(
                 let plus_variant = if prev_plus.treats_needed == 0 || treats_owned == 0 {
                     BtnVariant::Disabled
                 } else if treats_owned >= prev_plus.treats_needed {
-                    BtnVariant::Buy
+                    BtnVariant::BssBuyGold
                 } else {
                     BtnVariant::Info
                 };
@@ -401,187 +812,10 @@ pub fn spawn_inventory_tab(
                     UiAction::LevelBeesUniformly(true),
                     plus_label,
                     plus_variant,
-                    11.5,
-                    9.0,
+                    11.0,
+                    8.0,
                     5.0,
                 );
-            });
-        },
-    );
-
-    // Активные применяемые предметы (активация перетаскиванием на свободный экран, назначение в хотбар)
-    section_box(
-        parent,
-        pick(
-            lang,
-            "Активные предметы (перетащите за панель для применения / на слот хотбара)",
-            "Active Items (Drag outside panel to Use / onto Hotbar slot)",
-        ),
-        |sec| {
-            for &item_id in &ACTIVE_USABLE_ITEMS {
-                let count = get_item_count(catalog, save, item_id);
-                let name = item_name(catalog, item_id, lang);
-                let desc = item_description(catalog, item_id, lang);
-                let assignable_id = item_id_to_hotbar_assignable(item_id);
-                let is_dragging = ui.bag_drag.is_some_and(|d| d.item_id == item_id);
-                let is_picked =
-                    assignable_id.is_some_and(|aid| ui.hotbar_assign_item == Some(aid));
-                sec.spawn((
-                    DraggableBagItem {
-                        item_id,
-                        assignable_id,
-                        can_use: count > 0,
-                    },
-                    Hovered::default(),
-                    Node {
-                        width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(7.0)),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(4.0),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
-                        ..default()
-                    },
-                    BackgroundColor(if is_dragging || is_picked {
-                        UiPalette::CARD_GOLD
-                    } else {
-                        UiPalette::PANEL_SUBTLE
-                    }),
-                    BorderColor::all(if is_dragging || is_picked {
-                        UiPalette::BORDER_GOLD
-                    } else if count > 0 {
-                        UiPalette::BORDER_WOOD
-                    } else {
-                        UiPalette::PANEL_HEADER
-                    }),
-                ))
-                .with_children(|row| {
-                    let item_col = catalog
-                        .equipment
-                        .unified_item_defs
-                        .get(&item_id)
-                        .map(|def| parse_theme_color_or(&def.color, UiPalette::ACCENT_GOLD))
-                        .unwrap_or(UiPalette::ACCENT_GOLD);
-                    row.spawn(Node {
-                        align_items: AlignItems::Center,
-                        column_gap: Val::Px(10.0),
-                        max_width: Val::Px(540.0),
-                        ..default()
-                    })
-                    .with_children(|left| {
-                        left.spawn((
-                            Node {
-                                width: Val::Px(32.0),
-                                height: Val::Px(32.0),
-                                flex_shrink: 0.0,
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
-                                border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
-                                ..default()
-                            },
-                            BackgroundColor(UiPalette::PANEL_HEADER),
-                            BorderColor::all(if count > 0 {
-                                item_col
-                            } else {
-                                UiPalette::BORDER_WOOD
-                            }),
-                        ))
-                        .with_children(|icon_frame| {
-                            spawn_resource_pip_icon(icon_frame, 22.0, item_id, item_col);
-                        });
-                        left.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            ..default()
-                        })
-                        .with_children(|info| {
-                            let d = THEME.ui_design;
-                            spawn_label(
-                                info,
-                                format!("{name} x{count}"),
-                                d.font_body,
-                                if count > 0 {
-                                    UiPalette::ACCENT_GOLD
-                                } else {
-                                    UiPalette::TEXT_MUTED
-                                },
-                            );
-                            spawn_label(info, desc, d.font_xs, UiPalette::TEXT_MUTED);
-                        });
-                    });
-                    if count > 0 {
-                        spawn_badge(
-                            row,
-                            pick(lang, "Тяни -> Применить", "Drag -> Use"),
-                            UiPalette::CARD_SUCCESS,
-                            UiPalette::BORDER_GREEN,
-                            UiPalette::ACCENT_GREEN,
-                            THEME.ui_design.font_xs,
-                        );
-                    } else {
-                        spawn_badge(
-                            row,
-                            "0",
-                            UiPalette::PANEL_HEADER,
-                            UiPalette::BORDER_WOOD,
-                            UiPalette::TEXT_MUTED,
-                            THEME.ui_design.font_xs,
-                        );
-                    }
-                });
-            }
-        },
-    );
-
-    // Ресурсы (еда, триты, ягоды, яйца, желе, материалы, пропуска)
-    section_box(
-        parent,
-        pick(
-            lang,
-            "Ресурсы (еда, лакомства, яйца и пропуска)",
-            "Resources (Food, Treats, Eggs & Passes)",
-        ),
-        |sec| {
-            sec.spawn(Node {
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(6.0),
-                row_gap: Val::Px(6.0),
-                ..default()
-            })
-            .with_children(|bag| {
-                for &item_id in &RESOURCE_ITEMS {
-                    let count = get_item_count(catalog, save, item_id);
-                    if count > 0 {
-                        let def = catalog.equipment.unified_item_defs.get(&item_id);
-                        let col = def
-                            .map(|d| parse_theme_color_or(&d.color, UiPalette::ACCENT_GOLD))
-                            .unwrap_or(UiPalette::ACCENT_GOLD);
-                        let short = item_short_name(catalog, item_id, lang);
-                        bag.spawn((
-                            Node {
-                                padding: UiRect::axes(
-                                    Val::Px(THEME.ui_design.space_2),
-                                    Val::Px(3.0),
-                                ),
-                                column_gap: Val::Px(5.0),
-                                border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(
-                                    THEME.ui_design.radius_sm,
-                                )),
-                                align_items: AlignItems::Center,
-                                ..default()
-                            },
-                            BackgroundColor(UiPalette::PANEL_SUBTLE),
-                            BorderColor::all(col),
-                        ))
-                        .with_children(|chip| {
-                            spawn_resource_pip_icon(chip, 16.0, item_id, col);
-                            spawn_label(chip, format!("{short}: {count}"), 11.5, UiPalette::TEXT);
-                        });
-                    }
-                }
             });
         },
     );
@@ -602,45 +836,279 @@ pub fn spawn_map_tab(
     let cur_field = snap.and_then(|s| s.field_id);
     let map_layout = compute_mountain_map_layout(catalog, save, cur_field);
 
-    // 1. Интерактивный 2D Атлас Горы (быстрый обзор всех 17 полей и телепорт по клику)
+    // 1. Мировые события и призывы (в стиле квестов/прогресс-баров BSS на первом плане)
+    let active_flags = ActiveWorldEventFlags {
+        sprout_active: snap.and_then(|s| s.active_sprout.as_ref()).is_some(),
+        sprout_remaining_sec: snap
+            .and_then(|s| s.active_sprout.as_ref())
+            .map(|sp| sp.remaining_sec)
+            .unwrap_or(0.0),
+        honeystorm_remaining_sec: snap.and_then(|s| s.honeystorm_remaining_sec).unwrap_or(0.0),
+        meteor_shower_remaining_sec: snap.and_then(|s| s.meteor_shower_remaining_sec).unwrap_or(0.0),
+        gumdrop_rain_remaining_sec: snap.and_then(|s| s.gumdrop_rain_remaining_sec).unwrap_or(0.0),
+        stick_bug_remaining_sec: snap
+            .and_then(|s| s.stick_bug_challenge.as_ref())
+            .map(|sb| sb.remaining_sec)
+            .unwrap_or(0.0),
+        mondo_chick_active: false,
+    };
+    let events = get_scheduled_events_status(catalog, save, &active_flags, now_ms);
+    let magic_beans = get_item_count(catalog, save, ItemId::MagicBean);
+
+    parent
+        .spawn(Node {
+            width: Val::Percent(100.0),
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(8.0),
+            ..default()
+        })
+        .with_children(|ev_list| {
+            for ev in events {
+                let meta = get_world_event_card_meta_localized(ev.id, lang);
+                let ev_col = parse_theme_color_or(&ev.color, UiPalette::ACCENT_GOLD);
+                let progress = get_scheduled_event_progress_ratio(catalog, &ev) as f32;
+                let (status_txt, status_bg, status_fg) = if ev.active {
+                    (
+                        match lang {
+                            AppLanguage::Ru => format!(
+                                "АКТИВНО {}",
+                                format_cooldown_ui(ev.active_remaining_sec, lang)
+                            ),
+                            AppLanguage::En => format!(
+                                "ACTIVE {}",
+                                format_cooldown_ui(ev.active_remaining_sec, lang)
+                            ),
+                        },
+                        UiPalette::BSS_TIER_GRANDMASTER,
+                        UiPalette::BSS_BAR_TEXT,
+                    )
+                } else if !ev.unlocked {
+                    (
+                        format!("{} ({})", pick(lang, "ЗАКР.", "LOCKED"), ev.unlock_hint),
+                        UiPalette::BSS_CARD_SUBTLE,
+                        UiPalette::BSS_TEXT_MUTED,
+                    )
+                } else if ev.ready {
+                    (
+                        pick(lang, "ГОТОВО!", "READY!").to_string(),
+                        UiPalette::BSS_PILL_GOLD,
+                        UiPalette::BSS_BAR_TEXT,
+                    )
+                } else {
+                    (
+                        format!(
+                            "{} {}",
+                            pick(lang, "КД", "CD"),
+                            format_cooldown_ui(ev.remaining_cooldown_sec, lang)
+                        ),
+                        UiPalette::BSS_CARD_SUBTLE,
+                        UiPalette::BSS_TEXT_DARK,
+                    )
+                };
+
+                ev_list
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(5.0),
+                        ..default()
+                    })
+                    .with_children(|block| {
+                        // Светлая шапка как на референсе BSS Quests
+                        block
+                            .spawn((
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    padding: UiRect::axes(Val::Px(8.0), Val::Px(5.0)),
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    flex_wrap: FlexWrap::Wrap,
+                                    row_gap: Val::Px(4.0),
+                                    column_gap: Val::Px(6.0),
+                                    border_radius: BorderRadius::all(Val::Px(5.0)),
+                                    ..default()
+                                },
+                                BackgroundColor(UiPalette::BSS_HEADER_STRIP),
+                            ))
+                            .with_children(|hdr| {
+                                hdr.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(8.0),
+                                    flex_shrink: 1.0,
+                                    min_width: Val::Px(0.0),
+                                    ..default()
+                                })
+                                .with_children(|left| {
+                                    left.spawn((
+                                        Node {
+                                            width: Val::Px(28.0),
+                                            height: Val::Px(28.0),
+                                            flex_shrink: 0.0,
+                                            border: UiRect::all(Val::Px(1.5)),
+                                            border_radius: BorderRadius::all(Val::Px(14.0)),
+                                            align_items: AlignItems::Center,
+                                            justify_content: JustifyContent::Center,
+                                            ..default()
+                                        },
+                                        BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                                        BorderColor::all(bss_readable_accent(ev_col)),
+                                    ))
+                                    .with_children(|ic| {
+                                        spawn_label(ic, meta.glyph, 10.5, bss_readable_accent(ev_col));
+                                    });
+                                    spawn_label(left, &ev.name, 13.5, UiPalette::BSS_TEXT_DARK);
+                                });
+
+                                hdr.spawn(Node {
+                                    align_items: AlignItems::Center,
+                                    column_gap: Val::Px(6.0),
+                                    ..default()
+                                })
+                                .with_children(|right| {
+                                    spawn_bss_pill(right, &status_txt, status_bg, status_fg, 10.5);
+                                    match ev.id {
+                                        ScheduledWorldEventId::Sprout => {
+                                            spawn_action_button(
+                                                right,
+                                                UiAction::PlantMagicBean,
+                                                match lang {
+                                                    AppLanguage::Ru => format!("Боб ({magic_beans})"),
+                                                    AppLanguage::En => format!("Bean ({magic_beans})"),
+                                                },
+                                                if magic_beans > 0 && cur_field.is_some() {
+                                                    BtnVariant::Primary
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                                10.5,
+                                                8.0,
+                                                3.0,
+                                            );
+                                        }
+                                        ScheduledWorldEventId::Honeystorm => {
+                                            spawn_action_button(
+                                                right,
+                                                UiAction::StartHoneystorm,
+                                                pick(lang, "Вызвать", "Summon"),
+                                                if ev.ready {
+                                                    BtnVariant::BssBuyGold
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                                10.5,
+                                                8.0,
+                                                3.0,
+                                            );
+                                        }
+                                        ScheduledWorldEventId::StickBug => {
+                                            spawn_action_button(
+                                                right,
+                                                UiAction::StartStickBug,
+                                                pick(lang, "Начать", "Start"),
+                                                if ev.ready {
+                                                    BtnVariant::Primary
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                                10.5,
+                                                8.0,
+                                                3.0,
+                                            );
+                                        }
+                                        ScheduledWorldEventId::MeteorShower => {
+                                            spawn_action_button(
+                                                right,
+                                                UiAction::StartMeteorShower,
+                                                pick(lang, "Вызвать", "Call"),
+                                                if ev.ready {
+                                                    BtnVariant::Info
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                                10.5,
+                                                8.0,
+                                                3.0,
+                                            );
+                                        }
+                                        ScheduledWorldEventId::GumdropRain => {
+                                            spawn_action_button(
+                                                right,
+                                                UiAction::StartGumdropRain,
+                                                pick(lang, "Вызвать", "Call"),
+                                                if ev.ready {
+                                                    BtnVariant::Info
+                                                } else {
+                                                    BtnVariant::Disabled
+                                                },
+                                                10.5,
+                                                8.0,
+                                                3.0,
+                                            );
+                                        }
+                                        ScheduledWorldEventId::MondoChick => {
+                                            spawn_bss_pill(
+                                                right,
+                                                pick(lang, "35 пчёл", "35 Bees"),
+                                                UiPalette::BSS_CARD_GOLD,
+                                                UiPalette::BSS_TEXT_DARK,
+                                                10.0,
+                                            );
+                                        }
+                                    }
+                                });
+                            });
+
+                        // Полоса награды / прогресса BSS (коралл -> лайм)
+                        let bar_ratio = if ev.active || ev.ready { 1.0 } else { progress };
+                        spawn_bss_progress_bar(
+                            block,
+                            bar_ratio,
+                            24.0,
+                            format!("{}\n{}", meta.reward_summary, status_txt),
+                            11.5,
+                        );
+                    });
+            }
+        });
+
+    // 2. Интерактивный 2D Атлас Горы
     section_box(
         parent,
         &match lang {
             AppLanguage::Ru => format!(
-                "Горный атлас и быстрый телепорт (открыто {}/{})",
+                "Горный атлас и телепорт ({}/{})",
                 save.discovered_fields.len(),
                 catalog.world.fields.len()
             ),
             AppLanguage::En => format!(
-                "Mountain Atlas & Fast Teleport ({}/{} discovered)",
+                "Mountain Atlas & Fast Teleport ({}/{})",
                 save.discovered_fields.len(),
                 catalog.world.fields.len()
             ),
         },
         |sec| {
-            // Верхняя полоса быстрого телепорта к улью и сводки пыльцы
             sec.spawn(Node {
                 width: Val::Percent(100.0),
                 justify_content: JustifyContent::SpaceBetween,
                 align_items: AlignItems::Center,
                 flex_wrap: FlexWrap::Wrap,
                 row_gap: Val::Px(6.0),
-                column_gap: Val::Px(8.0),
+                column_gap: Val::Px(6.0),
                 ..default()
             })
             .with_children(|row| {
                 spawn_action_button(
                     row,
                     UiAction::TeleportToHive,
-                    pick(lang, "Телепорт: Площадь Улья", "Teleport: Hive Plaza"),
-                    BtnVariant::Buy,
-                    12.0,
-                    11.0,
+                    pick(lang, "Телепорт: Улей", "Teleport: Hive"),
+                    BtnVariant::BssBuyGold,
+                    11.5,
+                    10.0,
                     5.0,
                 );
                 row.spawn(Node {
                     flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(6.0),
+                    column_gap: Val::Px(5.0),
                     row_gap: Val::Px(4.0),
                     align_items: AlignItems::Center,
                     ..default()
@@ -653,8 +1121,8 @@ pub fn spawn_map_tab(
                                 pick(lang, "Б", "W"),
                                 format_num_ui(save.stats.pollen_by_color.white, lang)
                             ),
-                            UiPalette::PANEL_SUBTLE,
-                            UiPalette::POLLEN_WHITE,
+                            UiPalette::BSS_CARD_SUBTLE,
+                            UiPalette::BSS_TEXT_DARK,
                         ),
                         (
                             format!(
@@ -677,15 +1145,10 @@ pub fn spawn_map_tab(
                     ] {
                         pol.spawn((
                             Node {
-                                padding: UiRect::axes(
-                                    Val::Px(THEME.ui_design.space_2),
-                                    Val::Px(3.0),
-                                ),
+                                padding: UiRect::axes(Val::Px(6.0), Val::Px(2.0)),
                                 column_gap: Val::Px(4.0),
-                                border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(
-                                    THEME.ui_design.radius_sm,
-                                )),
+                                border: UiRect::all(Val::Px(1.0)),
+                                border_radius: BorderRadius::all(Val::Px(4.0)),
                                 align_items: AlignItems::Center,
                                 ..default()
                             },
@@ -693,65 +1156,18 @@ pub fn spawn_map_tab(
                             BorderColor::all(col),
                         ))
                         .with_children(|chip| {
-                            spawn_pollen_flower_icon(chip, 14.0, col);
-                            spawn_label(chip, txt, 11.0, col);
+                            spawn_pollen_flower_icon(chip, 13.0, col);
+                            spawn_label(chip, txt, 10.5, col);
                         });
                     }
                 });
-            });
-
-            // Легенда карты
-            sec.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(8.0),
-                row_gap: Val::Px(4.0),
-                align_items: AlignItems::Center,
-                ..default()
-            })
-            .with_children(|leg| {
-                let d = THEME.ui_design;
-                spawn_label(
-                    leg,
-                    pick(
-                        lang,
-                        "Нажмите на любую плитку поля на карте для телепорта:",
-                        "Click any field tile on the map to teleport:",
-                    ),
-                    d.font_xs,
-                    UiPalette::TEXT_MUTED,
-                );
-                spawn_badge(
-                    leg,
-                    pick(lang, "ВЫ", "YOU"),
-                    UiPalette::CARD_GOLD,
-                    UiPalette::ACCENT_GOLD,
-                    UiPalette::ACCENT_GOLD,
-                    d.font_xs,
-                );
-                spawn_badge(
-                    leg,
-                    pick(lang, "БУСТ", "BOOST"),
-                    UiPalette::CARD_SUCCESS,
-                    UiPalette::BORDER_GREEN,
-                    UiPalette::ACCENT_GREEN,
-                    d.font_xs,
-                );
-                spawn_badge(
-                    leg,
-                    pick(lang, "ЗАКР.", "LOCKED"),
-                    UiPalette::BTN_DISABLED_BG,
-                    UiPalette::BORDER_WOOD,
-                    UiPalette::BTN_DISABLED_TEXT,
-                    d.font_xs,
-                );
             });
 
             // Полотно горной мини-карты
             sec.spawn((
                 Node {
                     width: Val::Percent(100.0),
-                    height: Val::Px(370.0),
+                    height: Val::Px(330.0),
                     position_type: PositionType::Relative,
                     border: UiRect::all(Val::Px(2.0)),
                     border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_md)),
@@ -762,33 +1178,30 @@ pub fn spawn_map_tab(
                 BorderColor::all(UiPalette::BORDER_GOLD),
             ))
             .with_children(|canvas| {
-                // Подписи сторон света / высот горы
                 for (lbl, top, left) in [
                     (
-                        pick(lang, "С — Вершина горы (35 пчёл)", "N - Mountain Peak (35 Bees)"),
-                        Some(Val::Px(6.0)),
-                        Some(Val::Px(10.0)),
+                        pick(lang, "С — Вершина (35 пч.)", "N - Peak (35 Bees)"),
+                        Some(Val::Px(5.0)),
+                        Some(Val::Px(8.0)),
                     ),
                     (
                         pick(lang, "Ю — Нижние луга", "S - Lower Meadows"),
-                        Some(Val::Px(348.0)),
-                        Some(Val::Px(10.0)),
+                        Some(Val::Px(308.0)),
+                        Some(Val::Px(8.0)),
                     ),
                 ] {
-                    canvas.spawn((
-                        Node {
+                    canvas
+                        .spawn(Node {
                             position_type: PositionType::Absolute,
                             top: top.unwrap_or(Val::Auto),
                             left: left.unwrap_or(Val::Auto),
                             ..default()
-                        },
-                    ))
-                    .with_children(|n| {
-                        spawn_label(n, lbl, 10.0, Color::srgba(0.85, 0.78, 0.62, 0.68));
-                    });
+                        })
+                        .with_children(|n| {
+                            spawn_label(n, lbl, 9.5, Color::srgba(0.90, 0.86, 0.74, 0.78));
+                        });
                 }
 
-                // Дороги
                 for road in &map_layout.roads {
                     canvas.spawn((
                         Node {
@@ -804,7 +1217,6 @@ pub fn spawn_map_tab(
                     ));
                 }
 
-                // Площадь улья (кликабельный телепорт домой)
                 let hp = map_layout.hive_plaza;
                 let hive_bg = Color::srgb_u8(0x70, 0x4E, 0x18);
                 canvas
@@ -831,11 +1243,10 @@ pub fn spawn_map_tab(
                         BorderColor::all(UiPalette::ACCENT_GOLD),
                     ))
                     .with_children(|h| {
-                        spawn_honey_drop_icon(h, 15.0);
-                        spawn_label(h, pick(lang, "УЛЕЙ", "HIVE"), 10.5, UiPalette::ACCENT_GOLD);
+                        spawn_honey_drop_icon(h, 14.0);
+                        spawn_label(h, pick(lang, "УЛЕЙ", "HIVE"), 9.5, UiPalette::ACCENT_GOLD);
                     });
 
-                // Все 17 полей на карте
                 for pin in &map_layout.fields {
                     let f = pin.field;
                     let lawn = parse_theme_color_or(&f.lawn_color, UiPalette::PANEL_SUBTLE);
@@ -870,7 +1281,7 @@ pub fn spawn_map_tab(
                                 top: Val::Percent(pin.rect.top_pct),
                                 width: Val::Percent(pin.rect.width_pct),
                                 height: Val::Percent(pin.rect.height_pct),
-                                padding: UiRect::axes(Val::Px(3.0), Val::Px(2.0)),
+                                padding: UiRect::axes(Val::Px(2.0), Val::Px(2.0)),
                                 border: UiRect::all(Val::Px(border_w)),
                                 border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
                                 flex_direction: FlexDirection::Column,
@@ -884,17 +1295,16 @@ pub fn spawn_map_tab(
                             BorderColor::all(border_col),
                         ))
                         .with_children(|tile| {
-                            // Верхний индикатор цвета поля и статуса
                             tile.spawn(Node {
-                                column_gap: Val::Px(3.0),
+                                column_gap: Val::Px(2.0),
                                 align_items: AlignItems::Center,
                                 ..default()
                             })
                             .with_children(|top| {
                                 top.spawn((
                                     Node {
-                                        width: Val::Px(8.0),
-                                        height: Val::Px(8.0),
+                                        width: Val::Px(7.0),
+                                        height: Val::Px(7.0),
                                         border_radius: BorderRadius::all(Val::Px(4.0)),
                                         ..default()
                                     },
@@ -904,14 +1314,14 @@ pub fn spawn_map_tab(
                                     spawn_label(
                                         top,
                                         pick(lang, "ВЫ", "YOU"),
-                                        8.5,
+                                        8.0,
                                         UiPalette::ACCENT_GOLD,
                                     );
                                 } else if let Some(mult) = pin.boost_mult {
                                     spawn_label(
                                         top,
                                         format!("x{mult:.0}"),
-                                        8.5,
+                                        8.0,
                                         UiPalette::ACCENT_GREEN,
                                     );
                                 } else if !pin.unlocked {
@@ -921,17 +1331,17 @@ pub fn spawn_map_tab(
                                             AppLanguage::Ru => format!("{}П", f.required_bees),
                                             AppLanguage::En => format!("{}B", f.required_bees),
                                         },
-                                        8.5,
+                                        8.0,
                                         UiPalette::ACCENT_RED,
                                     );
                                 }
                             });
-                            spawn_label(
+                            spawn_label_shadowed(
                                 tile,
                                 field_short_name(catalog, f.id, lang),
-                                9.5,
+                                9.0,
                                 if pin.unlocked {
-                                    UiPalette::TEXT
+                                    Color::WHITE
                                 } else {
                                     UiPalette::TEXT_MUTED
                                 },
@@ -942,529 +1352,252 @@ pub fn spawn_map_tab(
         },
     );
 
-    // 2. Структурированный каталог полей по ярусам горы (с пропорциями пыльцы и слоями цветков)
+    // 3. Ярусы горы и справочник полей (2-колоночная сетка внутри 468px панели)
     let zones = get_mountain_zone_summary(catalog, save);
     section_box(
         parent,
-        pick(
-            lang,
-            "Ярусы горы и справочник полей",
-            "Mountain Tiers & Field Directory",
-        ),
+        pick(lang, "Ярусы горы и справочник полей", "Mountain Tiers & Fields"),
         |sec| {
-        for zone in zones {
-            let zcol = parse_theme_color_or(&zone.tier.accent_color, UiPalette::ACCENT_GOLD);
-            sec.spawn(Node {
-                width: Val::Percent(100.0),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                flex_wrap: FlexWrap::Wrap,
-                row_gap: Val::Px(4.0),
-                ..default()
-            })
-            .with_children(|hdr| {
-                spawn_label(
-                    hdr,
-                    match lang {
-                        AppLanguage::Ru => format!(
-                            "{} (Ворота {} пчёл | Высота {}%)",
-                            mountain_zone_label(catalog, zone.tier.tier_bees, lang),
-                            zone.tier.tier_bees,
-                            zone.tier.elevation_pct as u32
-                        ),
-                        AppLanguage::En => format!(
-                            "{} ({} Bees Gate | Alt {}%)",
-                            mountain_zone_label(catalog, zone.tier.tier_bees, lang),
-                            zone.tier.tier_bees,
-                            zone.tier.elevation_pct as u32
-                        ),
-                    },
-                    12.5,
-                    zcol,
-                );
-                spawn_badge(
-                    hdr,
-                    if zone.unlocked {
-                        pick(lang, "ОТКРЫТО", "OPEN")
-                    } else {
-                        pick(lang, "ЗАКРЫТО", "LOCKED")
-                    },
-                    if zone.unlocked {
-                        UiPalette::CARD_SUCCESS
-                    } else {
-                        UiPalette::BTN_DISABLED_BG
-                    },
-                    if zone.unlocked {
-                        UiPalette::BORDER_GREEN
-                    } else {
-                        UiPalette::BORDER_WOOD
-                    },
-                    if zone.unlocked {
-                        UiPalette::ACCENT_GREEN
-                    } else {
-                        UiPalette::TEXT_MUTED
-                    },
-                    10.0,
-                );
-            });
-
-            sec.spawn(Node {
-                width: Val::Percent(100.0),
-                flex_wrap: FlexWrap::Wrap,
-                column_gap: Val::Px(8.0),
-                row_gap: Val::Px(8.0),
-                ..default()
-            })
-            .with_children(|grid| {
-                for entry in zone.fields {
-                    let f = entry.field;
-                    let can_tp = can_teleport_to_field(catalog, save, f.id).ok;
-                    let is_here = cur_field == Some(f.id);
-                    let is_boosted = save.field_booster_field_id == Some(f.id)
-                        || save.field_booster_extra_field_id == Some(f.id);
-                    let boost_mult = save
-                        .field_booster_mult
-                        .unwrap_or(catalog.constants.field_boost_default_mult);
-                    let layers = get_field_base_flower_layers(f);
-                    let richness = get_field_flower_richness_mult(f);
-                    let dom_col = dominant_color_ui(f.dominant_color);
-
-                    let total_w = (f.color_weights.white + f.color_weights.blue + f.color_weights.red).max(0.01);
-                    let w_pct = ((f.color_weights.white / total_w) * 100.0) as f32;
-                    let b_pct = ((f.color_weights.blue / total_w) * 100.0) as f32;
-                    let r_pct = ((f.color_weights.red / total_w) * 100.0) as f32;
-
-                    grid.spawn((
-                        Node {
-                            width: Val::Px(244.0),
-                            padding: UiRect::all(Val::Px(8.0)),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(5.0),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
-                            ..default()
-                        },
-                        BackgroundColor(if is_here {
-                            UiPalette::CARD_GOLD
-                        } else if is_boosted {
-                            UiPalette::CARD_SUCCESS
-                        } else {
-                            UiPalette::PANEL_SUBTLE
-                        }),
-                        BorderColor::all(if is_here {
-                            UiPalette::ACCENT_GOLD
-                        } else if is_boosted {
-                            UiPalette::BORDER_GREEN
-                        } else {
-                            UiPalette::BORDER_WOOD
-                        }),
-                    ))
-                    .with_children(|card| {
-                        card.spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            column_gap: Val::Px(4.0),
-                            ..default()
-                        })
-                        .with_children(|top| {
-                            top.spawn(Node {
-                                column_gap: Val::Px(5.0),
-                                align_items: AlignItems::Center,
-                                ..default()
-                            })
-                            .with_children(|fname| {
-                                spawn_pollen_flower_icon(fname, 13.0, dom_col);
-                                spawn_label(
-                                    fname,
-                                    field_short_name(catalog, f.id, lang),
-                                    THEME.ui_design.font_sm,
-                                    dom_col,
-                                );
-                            });
-                            top.spawn(Node {
-                                column_gap: Val::Px(4.0),
-                                align_items: AlignItems::Center,
-                                ..default()
-                            })
-                            .with_children(|tags| {
-                                if is_boosted {
-                                    spawn_badge(
-                                        tags,
-                                        format!("x{boost_mult:.0}"),
-                                        UiPalette::CARD_SUCCESS,
-                                        UiPalette::BORDER_GREEN,
-                                        UiPalette::ACCENT_GREEN,
-                                        THEME.ui_design.font_xs,
-                                    );
-                                }
-                                spawn_badge(
-                                    tags,
-                                    match lang {
-                                        AppLanguage::Ru => format!("С{layers} | x{richness:.2}"),
-                                        AppLanguage::En => format!("L{layers} | x{richness:.2}"),
-                                    },
-                                    UiPalette::PANEL_HEADER,
-                                    UiPalette::BORDER_WOOD,
-                                    UiPalette::TEXT_MUTED,
-                                    THEME.ui_design.font_xs,
-                                );
-                            });
-                        });
-
-                        // Пропорциональная полоса цветов пыльцы (White / Blue / Red)
-                        card.spawn((
-                            Node {
-                                width: Val::Percent(100.0),
-                                height: Val::Px(6.0),
-                                border_radius: BorderRadius::all(Val::Px(4.0)),
-                                overflow: Overflow::clip(),
-                                ..default()
-                            },
-                            BackgroundColor(UiPalette::PANEL_HEADER),
-                        ))
-                        .with_children(|bar| {
-                            if w_pct > 0.5 {
-                                bar.spawn((
-                                    Node {
-                                        width: Val::Percent(w_pct),
-                                        height: Val::Percent(100.0),
-                                        ..default()
-                                    },
-                                    BackgroundColor(UiPalette::POLLEN_WHITE),
-                                ));
-                            }
-                            if b_pct > 0.5 {
-                                bar.spawn((
-                                    Node {
-                                        width: Val::Percent(b_pct),
-                                        height: Val::Percent(100.0),
-                                        ..default()
-                                    },
-                                    BackgroundColor(UiPalette::POLLEN_BLUE),
-                                ));
-                            }
-                            if r_pct > 0.5 {
-                                bar.spawn((
-                                    Node {
-                                        width: Val::Percent(r_pct),
-                                        height: Val::Percent(100.0),
-                                        ..default()
-                                    },
-                                    BackgroundColor(UiPalette::POLLEN_RED),
-                                ));
-                            }
-                        });
-
-                        card.spawn(Node {
-                            width: Val::Percent(100.0),
-                            justify_content: JustifyContent::SpaceBetween,
-                            align_items: AlignItems::Center,
-                            ..default()
-                        })
-                        .with_children(|bot| {
-                            spawn_label(
-                                bot,
-                                field_color_label(catalog, f.id, lang),
-                                THEME.ui_design.font_xs,
-                                UiPalette::TEXT_MUTED,
-                            );
-                            spawn_action_button(
-                                bot,
-                                UiAction::TeleportToField(f.id),
-                                if is_here {
-                                    pick(lang, "ТУТ", "HERE").to_string()
-                                } else if can_tp {
-                                    pick(lang, "Телепорт", "Teleport").to_string()
-                                } else {
-                                    match lang {
-                                        AppLanguage::Ru => format!("Нужно {}П", f.required_bees),
-                                        AppLanguage::En => format!("Need {}B", f.required_bees),
-                                    }
-                                },
-                                if is_here {
-                                    BtnVariant::Primary
-                                } else if can_tp {
-                                    BtnVariant::Buy
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                THEME.ui_design.font_xs,
-                                9.0,
-                                5.0,
-                            );
-                        });
-                    });
-                }
-            });
-        }
-    });
-
-    // 3. Мировые события с иконками, полосами прогресса и статусами
-    let active_flags = ActiveWorldEventFlags {
-        sprout_active: snap.and_then(|s| s.active_sprout.as_ref()).is_some(),
-        sprout_remaining_sec: snap
-            .and_then(|s| s.active_sprout.as_ref())
-            .map(|sp| sp.remaining_sec)
-            .unwrap_or(0.0),
-        honeystorm_remaining_sec: snap.and_then(|s| s.honeystorm_remaining_sec).unwrap_or(0.0),
-        meteor_shower_remaining_sec: snap.and_then(|s| s.meteor_shower_remaining_sec).unwrap_or(0.0),
-        gumdrop_rain_remaining_sec: snap.and_then(|s| s.gumdrop_rain_remaining_sec).unwrap_or(0.0),
-        stick_bug_remaining_sec: snap
-            .and_then(|s| s.stick_bug_challenge.as_ref())
-            .map(|sb| sb.remaining_sec)
-            .unwrap_or(0.0),
-        mondo_chick_active: false,
-    };
-    let events = get_scheduled_events_status(catalog, save, &active_flags, now_ms);
-    let magic_beans = get_item_count(catalog, save, ItemId::MagicBean);
-
-    section_box(
-        parent,
-        pick(lang, "Мировые события и призывы", "World Events & Summons"),
-        |sec| {
-        for ev in events {
-            let meta = get_world_event_card_meta_localized(ev.id, lang);
-            let ev_col = parse_theme_color_or(&ev.color, UiPalette::ACCENT_GOLD);
-            let progress = get_scheduled_event_progress_ratio(catalog, &ev) as f32;
-            let (status_txt, status_bg, status_border, status_fg) = if ev.active {
-                (
-                    match lang {
-                        AppLanguage::Ru => format!(
-                            "АКТИВНО {}",
-                            format_cooldown_ui(ev.active_remaining_sec, lang)
-                        ),
-                        AppLanguage::En => format!(
-                            "ACTIVE {}",
-                            format_cooldown_ui(ev.active_remaining_sec, lang)
-                        ),
-                    },
-                    UiPalette::CARD_SUCCESS,
-                    UiPalette::BORDER_GREEN,
-                    UiPalette::ACCENT_GREEN,
-                )
-            } else if !ev.unlocked {
-                (
-                    match lang {
-                        AppLanguage::Ru => format!("ЗАКРЫТО ({})", ev.unlock_hint),
-                        AppLanguage::En => format!("LOCKED ({})", ev.unlock_hint),
-                    },
-                    UiPalette::BTN_DISABLED_BG,
-                    UiPalette::BORDER_WOOD,
-                    UiPalette::TEXT_MUTED,
-                )
-            } else if ev.ready {
-                (
-                    pick(lang, "ГОТОВО", "READY").to_string(),
-                    UiPalette::CARD_GOLD,
-                    UiPalette::BORDER_GOLD,
+            for zone in zones {
+                let zcol = bss_readable_accent(parse_theme_color_or(
+                    &zone.tier.accent_color,
                     UiPalette::ACCENT_GOLD,
-                )
-            } else {
-                (
-                    match lang {
-                        AppLanguage::Ru => format!(
-                            "КД {}",
-                            format_cooldown_ui(ev.remaining_cooldown_sec, lang)
-                        ),
-                        AppLanguage::En => format!(
-                            "CD {}",
-                            format_cooldown_ui(ev.remaining_cooldown_sec, lang)
-                        ),
-                    },
-                    UiPalette::PANEL_HEADER,
-                    UiPalette::BORDER_WOOD,
-                    UiPalette::TEXT_MUTED,
-                )
-            };
-
-            sec.spawn((
-                Node {
-                    width: Val::Percent(100.0),
-                    padding: UiRect::all(Val::Px(8.0)),
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(6.0),
-                    border: UiRect::all(Val::Px(1.5)),
-                    border_radius: BorderRadius::all(Val::Px(8.0)),
-                    ..default()
-                },
-                BackgroundColor(if ev.active {
-                    UiPalette::CARD_SUCCESS
-                } else {
-                    UiPalette::PANEL_SUBTLE
-                }),
-                BorderColor::all(if ev.active || ev.ready {
-                    ev_col
-                } else {
-                    UiPalette::BORDER_WOOD
-                }),
-            ))
-            .with_children(|card| {
-                card.spawn(Node {
+                ));
+                sec.spawn(Node {
                     width: Val::Percent(100.0),
                     justify_content: JustifyContent::SpaceBetween,
                     align_items: AlignItems::Center,
                     flex_wrap: FlexWrap::Wrap,
-                    row_gap: Val::Px(6.0),
-                    column_gap: Val::Px(8.0),
+                    row_gap: Val::Px(4.0),
                     ..default()
                 })
-                .with_children(|row| {
-                    row.spawn(Node {
-                        column_gap: Val::Px(8.0),
-                        align_items: AlignItems::Center,
-                        ..default()
-                    })
-                    .with_children(|left| {
-                        // Квадратный значок события
-                        left.spawn((
-                            Node {
-                                width: Val::Px(36.0),
-                                height: Val::Px(36.0),
-                                border: UiRect::all(Val::Px(1.5)),
-                                border_radius: BorderRadius::all(Val::Px(8.0)),
-                                align_items: AlignItems::Center,
-                                justify_content: JustifyContent::Center,
-                                ..default()
-                            },
-                            BackgroundColor(UiPalette::PANEL_HEADER),
-                            BorderColor::all(ev_col),
-                        ))
-                        .with_children(|ic| {
-                            spawn_label(ic, meta.glyph, THEME.ui_design.font_xs, ev_col);
-                        });
-
-                        left.spawn(Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
-                            ..default()
-                        })
-                        .with_children(|info| {
-                            info.spawn(Node {
-                                column_gap: Val::Px(6.0),
-                                align_items: AlignItems::Center,
-                                flex_wrap: FlexWrap::Wrap,
-                                ..default()
-                            })
-                            .with_children(|title_row| {
-                                let d = THEME.ui_design;
-                                spawn_label(title_row, &ev.name, d.font_body, ev_col);
-                                spawn_badge(
-                                    title_row,
-                                    status_txt,
-                                    status_bg,
-                                    status_border,
-                                    status_fg,
-                                    d.font_xs,
-                                );
-                            });
-                            spawn_label(
-                                info,
-                                meta.reward_summary,
-                                THEME.ui_design.font_xs,
-                                UiPalette::TEXT_MUTED,
-                            );
-                        });
-                    });
-
-                    match ev.id {
-                        ScheduledWorldEventId::Sprout => {
-                            spawn_action_button(
-                                row,
-                                UiAction::PlantMagicBean,
-                                match lang {
-                                    AppLanguage::Ru => format!("Посадить боб ({magic_beans})"),
-                                    AppLanguage::En => format!("Plant Bean ({magic_beans})"),
-                                },
-                                if magic_beans > 0 && cur_field.is_some() {
-                                    BtnVariant::Primary
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.0,
-                                9.0,
-                                5.0,
-                            );
-                        }
-                        ScheduledWorldEventId::Honeystorm => {
-                            spawn_action_button(
-                                row,
-                                UiAction::StartHoneystorm,
-                                pick(lang, "Вызвать медовый шторм", "Summon Honeystorm"),
-                                if ev.ready {
-                                    BtnVariant::Buy
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.0,
-                                9.0,
-                                5.0,
-                            );
-                        }
-                        ScheduledWorldEventId::StickBug => {
-                            spawn_action_button(
-                                row,
-                                UiAction::StartStickBug,
-                                pick(lang, "Начать бой с Палочником", "Start Stick Bug"),
-                                if ev.ready {
-                                    BtnVariant::Primary
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.0,
-                                9.0,
-                                5.0,
-                            );
-                        }
-                        ScheduledWorldEventId::MeteorShower => {
-                            spawn_action_button(
-                                row,
-                                UiAction::StartMeteorShower,
-                                pick(lang, "Вызвать метеоритный дождь", "Call Meteor Shower"),
-                                if ev.ready {
-                                    BtnVariant::Info
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.0,
-                                9.0,
-                                5.0,
-                            );
-                        }
-                        ScheduledWorldEventId::GumdropRain => {
-                            spawn_action_button(
-                                row,
-                                UiAction::StartGumdropRain,
-                                pick(lang, "Вызвать ливень гамдропов", "Call Gumdrop Rain"),
-                                if ev.ready {
-                                    BtnVariant::Info
-                                } else {
-                                    BtnVariant::Disabled
-                                },
-                                11.0,
-                                9.0,
-                                5.0,
-                            );
-                        }
-                        ScheduledWorldEventId::MondoChick => {
-                            spawn_badge(
-                                row,
-                                pick(lang, "Вершина горы (35 пчёл)", "Mountain Top (35B)"),
-                                UiPalette::CARD_GOLD,
-                                UiPalette::BORDER_GOLD,
-                                UiPalette::ACCENT_GOLD,
-                                10.5,
-                            );
-                        }
-                    }
+                .with_children(|hdr| {
+                    spawn_label(
+                        hdr,
+                        match lang {
+                            AppLanguage::Ru => format!(
+                                "{} ({} пч. | {}%)",
+                                mountain_zone_label(catalog, zone.tier.tier_bees, lang),
+                                zone.tier.tier_bees,
+                                zone.tier.elevation_pct as u32
+                            ),
+                            AppLanguage::En => format!(
+                                "{} ({} Bees | {}%)",
+                                mountain_zone_label(catalog, zone.tier.tier_bees, lang),
+                                zone.tier.tier_bees,
+                                zone.tier.elevation_pct as u32
+                            ),
+                        },
+                        12.0,
+                        zcol,
+                    );
+                    spawn_bss_pill(
+                        hdr,
+                        if zone.unlocked {
+                            pick(lang, "ОТКРЫТО", "OPEN")
+                        } else {
+                            pick(lang, "ЗАКРЫТО", "LOCKED")
+                        },
+                        if zone.unlocked {
+                            UiPalette::BSS_CARD_ACTIVE
+                        } else {
+                            UiPalette::BSS_CARD_SUBTLE
+                        },
+                        UiPalette::BSS_TEXT_DARK,
+                        10.0,
+                    );
                 });
 
-                spawn_progress_bar(card, progress, 5.0, ev_col, UiPalette::PANEL_HEADER);
-            });
-        }
-    });
+                sec.spawn(Node {
+                    width: Val::Percent(100.0),
+                    display: Display::Grid,
+                    grid_template_columns: vec![RepeatedGridTrack::flex(2, 1.0)],
+                    column_gap: Val::Px(6.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    for entry in zone.fields {
+                        let f = entry.field;
+                        let can_tp = can_teleport_to_field(catalog, save, f.id).ok;
+                        let is_here = cur_field == Some(f.id);
+                        let is_boosted = save.field_booster_field_id == Some(f.id)
+                            || save.field_booster_extra_field_id == Some(f.id);
+                        let boost_mult = save
+                            .field_booster_mult
+                            .unwrap_or(catalog.constants.field_boost_default_mult);
+                        let layers = get_field_base_flower_layers(f);
+                        let richness = get_field_flower_richness_mult(f);
+                        let dom_col = dominant_color_ui(f.dominant_color);
+                        let dom_text_col = bss_readable_accent(dom_col);
 
-    // 4. Mini-Games: Memory Match & Ant Challenge в виде отдельных карточек
+                        let total_w =
+                            (f.color_weights.white + f.color_weights.blue + f.color_weights.red)
+                                .max(0.01);
+                        let w_pct = ((f.color_weights.white / total_w) * 100.0) as f32;
+                        let b_pct = ((f.color_weights.blue / total_w) * 100.0) as f32;
+                        let r_pct = ((f.color_weights.red / total_w) * 100.0) as f32;
+
+                        grid.spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::all(Val::Px(7.0)),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(4.0),
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(7.0)),
+                                ..default()
+                            },
+                            BackgroundColor(if is_here {
+                                UiPalette::BSS_CARD_GOLD
+                            } else if is_boosted {
+                                UiPalette::BSS_CARD_ACTIVE
+                            } else {
+                                UiPalette::BSS_CARD_SUBTLE
+                            }),
+                            BorderColor::all(if is_here {
+                                UiPalette::BSS_PILL_GOLD
+                            } else if is_boosted {
+                                UiPalette::BSS_TIER_GRANDMASTER
+                            } else {
+                                UiPalette::BSS_CARD_BORDER
+                            }),
+                        ))
+                        .with_children(|card| {
+                            card.spawn(Node {
+                                width: Val::Percent(100.0),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                column_gap: Val::Px(4.0),
+                                ..default()
+                            })
+                            .with_children(|top| {
+                                top.spawn(Node {
+                                    column_gap: Val::Px(4.0),
+                                    align_items: AlignItems::Center,
+                                    flex_shrink: 1.0,
+                                    min_width: Val::Px(0.0),
+                                    ..default()
+                                })
+                                .with_children(|fname| {
+                                    spawn_pollen_flower_icon(fname, 12.0, dom_col);
+                                    spawn_label(
+                                        fname,
+                                        field_short_name(catalog, f.id, lang),
+                                        11.5,
+                                        dom_text_col,
+                                    );
+                                });
+                                if is_boosted {
+                                    spawn_bss_pill(
+                                        top,
+                                        format!("x{boost_mult:.0}"),
+                                        UiPalette::BSS_TIER_GRANDMASTER,
+                                        UiPalette::BSS_BAR_TEXT,
+                                        9.5,
+                                    );
+                                } else {
+                                    spawn_label(
+                                        top,
+                                        match lang {
+                                            AppLanguage::Ru => format!("С{layers} x{richness:.1}"),
+                                            AppLanguage::En => format!("L{layers} x{richness:.1}"),
+                                        },
+                                        9.5,
+                                        UiPalette::BSS_TEXT_MUTED,
+                                    );
+                                }
+                            });
+
+                            card.spawn((
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    height: Val::Px(5.0),
+                                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                                    overflow: Overflow::clip(),
+                                    ..default()
+                                },
+                                BackgroundColor(Color::srgb_u8(0x94, 0xA3, 0xB8)),
+                            ))
+                            .with_children(|bar| {
+                                if w_pct > 0.5 {
+                                    bar.spawn((
+                                        Node {
+                                            width: Val::Percent(w_pct),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(Color::WHITE),
+                                    ));
+                                }
+                                if b_pct > 0.5 {
+                                    bar.spawn((
+                                        Node {
+                                            width: Val::Percent(b_pct),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(UiPalette::POLLEN_BLUE),
+                                    ));
+                                }
+                                if r_pct > 0.5 {
+                                    bar.spawn((
+                                        Node {
+                                            width: Val::Percent(r_pct),
+                                            height: Val::Percent(100.0),
+                                            ..default()
+                                        },
+                                        BackgroundColor(UiPalette::POLLEN_RED),
+                                    ));
+                                }
+                            });
+
+                            card.spawn(Node {
+                                width: Val::Percent(100.0),
+                                justify_content: JustifyContent::SpaceBetween,
+                                align_items: AlignItems::Center,
+                                ..default()
+                            })
+                            .with_children(|bot| {
+                                spawn_label(
+                                    bot,
+                                    field_color_label(catalog, f.id, lang),
+                                    10.0,
+                                    UiPalette::BSS_TEXT_MUTED,
+                                );
+                                spawn_action_button(
+                                    bot,
+                                    UiAction::TeleportToField(f.id),
+                                    if is_here {
+                                        pick(lang, "ТУТ", "HERE").to_string()
+                                    } else if can_tp {
+                                        pick(lang, "ТП", "Go").to_string()
+                                    } else {
+                                        match lang {
+                                            AppLanguage::Ru => format!("{}П", f.required_bees),
+                                            AppLanguage::En => format!("{}B", f.required_bees),
+                                        }
+                                    },
+                                    if is_here {
+                                        BtnVariant::Primary
+                                    } else if can_tp {
+                                        BtnVariant::BssBuyGold
+                                    } else {
+                                        BtnVariant::Disabled
+                                    },
+                                    10.0,
+                                    8.0,
+                                    3.0,
+                                );
+                            });
+                        });
+                    }
+                });
+            }
+        },
+    );
+
+    // 4. Mini-Games: Memory Match & Ant Challenge
     let ant_passes = get_item_count(catalog, save, ItemId::AntPass);
     let free_ant_cd = get_ant_pass_free_cooldown_remaining_sec(catalog, save, now_ms);
     let can_ant = can_start_ant_challenge(catalog, save).ok;
@@ -1473,219 +1606,222 @@ pub fn spawn_map_tab(
         parent,
         pick(
             lang,
-            "Мини-игры: Парные карточки и Испытание муравьёв",
-            "Mini-Games: Memory Match & Ant Challenge",
+            "Мини-игры: Карточки и Муравьи",
+            "Mini-Games: Memory Match & Ants",
         ),
         |sec| {
-        sec.spawn(Node {
-            width: Val::Percent(100.0),
-            flex_wrap: FlexWrap::Wrap,
-            column_gap: Val::Px(8.0),
-            row_gap: Val::Px(8.0),
-            ..default()
-        })
-        .with_children(|mm_grid| {
-            for tier in &catalog.events.memory_match_tiers {
-                let Ok(check) = can_play_memory_match(catalog, save, tier.id, now_ms) else {
-                    continue;
-                };
-                let tcol = parse_theme_color_or(&tier.accent_color, UiPalette::ACCENT_BLUE);
-                let btn_lbl = if check.ok {
-                    match lang {
-                        AppLanguage::Ru => {
-                            format!("Играть ({} мёда)", format_num_ui(tier.honey_cost, lang))
+            sec.spawn(Node {
+                width: Val::Percent(100.0),
+                display: Display::Grid,
+                grid_template_columns: vec![RepeatedGridTrack::flex(2, 1.0)],
+                column_gap: Val::Px(6.0),
+                row_gap: Val::Px(6.0),
+                ..default()
+            })
+            .with_children(|mm_grid| {
+                for tier in &catalog.events.memory_match_tiers {
+                    let Ok(check) = can_play_memory_match(catalog, save, tier.id, now_ms) else {
+                        continue;
+                    };
+                    let tcol = bss_readable_accent(parse_theme_color_or(
+                        &tier.accent_color,
+                        UiPalette::ACCENT_BLUE,
+                    ));
+                    let btn_lbl = if check.ok {
+                        match lang {
+                            AppLanguage::Ru => {
+                                format!("Играть ({} М)", format_num_ui(tier.honey_cost, lang))
+                            }
+                            AppLanguage::En => {
+                                format!("Play ({} H)", format_num_ui(tier.honey_cost, lang))
+                            }
                         }
-                        AppLanguage::En => {
-                            format!("Play ({} H)", format_num_ui(tier.honey_cost, lang))
+                    } else if check.remaining_sec > 0.0 {
+                        match lang {
+                            AppLanguage::Ru => {
+                                format!("КД {}", format_cooldown_ui(check.remaining_sec, lang))
+                            }
+                            AppLanguage::En => {
+                                format!("CD {}", format_cooldown_ui(check.remaining_sec, lang))
+                            }
                         }
-                    }
-                } else if check.remaining_sec > 0.0 {
-                    match lang {
-                        AppLanguage::Ru => {
-                            format!("КД {}", format_cooldown_ui(check.remaining_sec, lang))
+                    } else {
+                        match lang {
+                            AppLanguage::Ru => format!("{} пчёл", tier.required_bees),
+                            AppLanguage::En => format!("{} Bees", tier.required_bees),
                         }
-                        AppLanguage::En => {
-                            format!("CD {}", format_cooldown_ui(check.remaining_sec, lang))
-                        }
-                    }
-                } else {
-                    match lang {
-                        AppLanguage::Ru => format!("Нужно {} пчёл", tier.required_bees),
-                        AppLanguage::En => format!("Need {} Bees", tier.required_bees),
-                    }
-                };
+                    };
 
-                mm_grid
-                    .spawn((
-                        Node {
-                            width: Val::Px(244.0),
-                            padding: UiRect::all(Val::Px(8.0)),
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(5.0),
-                            border: UiRect::all(Val::Px(1.5)),
-                            border_radius: BorderRadius::all(Val::Px(8.0)),
-                            ..default()
-                        },
-                        BackgroundColor(UiPalette::PANEL_SUBTLE),
-                        BorderColor::all(if check.ok { tcol } else { UiPalette::BORDER_WOOD }),
-                    ))
-                    .with_children(|card| {
-                        let d = THEME.ui_design;
+                    mm_grid
+                        .spawn((
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::all(Val::Px(8.0)),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(4.0),
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(7.0)),
+                                ..default()
+                            },
+                            BackgroundColor(UiPalette::BSS_CARD_SUBTLE),
+                            BorderColor::all(if check.ok { tcol } else { UiPalette::BSS_CARD_BORDER }),
+                        ))
+                        .with_children(|card| {
+                            spawn_label(
+                                card,
+                                memory_match_tier_name(catalog, tier.id, lang),
+                                12.0,
+                                tcol,
+                            );
+                            spawn_label(
+                                card,
+                                memory_match_tier_subtitle(catalog, tier.id, lang),
+                                10.5,
+                                UiPalette::BSS_TEXT_MUTED,
+                            );
+                            spawn_action_button(
+                                card,
+                                UiAction::StartMemoryMatch(tier.id),
+                                btn_lbl,
+                                if check.ok {
+                                    BtnVariant::BssBuyGold
+                                } else {
+                                    BtnVariant::Disabled
+                                },
+                                11.0,
+                                8.0,
+                                4.0,
+                            );
+                        });
+                }
+            });
+
+            sec.spawn((
+                Node {
+                    width: Val::Percent(100.0),
+                    padding: UiRect::all(Val::Px(8.0)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::Wrap,
+                    row_gap: Val::Px(6.0),
+                    column_gap: Val::Px(6.0),
+                    border: UiRect::all(Val::Px(1.5)),
+                    border_radius: BorderRadius::all(Val::Px(7.0)),
+                    ..default()
+                },
+                BackgroundColor(Color::srgb_u8(0xFE, 0xE2, 0xE2)),
+                BorderColor::all(UiPalette::BORDER_RED),
+            ))
+            .with_children(|ant_card| {
+                ant_card
+                    .spawn(Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(2.0),
+                        ..default()
+                    })
+                    .with_children(|info| {
                         spawn_label(
-                            card,
-                            memory_match_tier_name(catalog, tier.id, lang),
-                            d.font_body,
-                            tcol,
+                            info,
+                            match lang {
+                                AppLanguage::Ru => {
+                                    format!("Испытание муравьёв (Пропуска: {ant_passes})")
+                                }
+                                AppLanguage::En => {
+                                    format!("Ant Challenge (Passes: {ant_passes})")
+                                }
+                            },
+                            12.5,
+                            bss_readable_accent(UiPalette::ACCENT_RED),
                         );
                         spawn_label(
-                            card,
-                            memory_match_tier_subtitle(catalog, tier.id, lang),
-                            d.font_xs,
-                            UiPalette::TEXT_MUTED,
+                            info,
+                            match lang {
+                                AppLanguage::Ru => format!(
+                                    "Арена 65с | Треб.: {} пчёл | Награда: Амулет муравья",
+                                    catalog.events.ant_challenge_required_bees
+                                ),
+                                AppLanguage::En => format!(
+                                    "65s Arena | Req: {} Bees | Reward: Ant Amulet",
+                                    catalog.events.ant_challenge_required_bees
+                                ),
+                            },
+                            10.5,
+                            UiPalette::BSS_TEXT_MUTED,
                         );
+                    });
+                ant_card
+                    .spawn(Node {
+                        flex_wrap: FlexWrap::Wrap,
+                        column_gap: Val::Px(6.0),
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    })
+                    .with_children(|btns| {
                         spawn_action_button(
-                            card,
-                            UiAction::StartMemoryMatch(tier.id),
-                            btn_lbl,
-                            if check.ok {
-                                BtnVariant::Buy
+                            btns,
+                            UiAction::ClaimFreeAntPass,
+                            if free_ant_cd > 0.0 {
+                                match lang {
+                                    AppLanguage::Ru => format!(
+                                        "Беспл. ({})",
+                                        format_cooldown_ui(free_ant_cd, lang)
+                                    ),
+                                    AppLanguage::En => format!(
+                                        "Free ({})",
+                                        format_cooldown_ui(free_ant_cd, lang)
+                                    ),
+                                }
+                            } else {
+                                pick(lang, "Беспл. пропуск", "Free Pass").to_string()
+                            },
+                            if free_ant_cd <= 0.0 {
+                                BtnVariant::Primary
                             } else {
                                 BtnVariant::Disabled
                             },
-                            d.font_sm,
-                            10.0,
-                            6.0,
+                            10.5,
+                            8.0,
+                            4.0,
                         );
-                    });
-            }
-        });
-
-        sec.spawn((
-            Node {
-                width: Val::Percent(100.0),
-                padding: UiRect::all(Val::Px(THEME.ui_design.space_2)),
-                justify_content: JustifyContent::SpaceBetween,
-                align_items: AlignItems::Center,
-                flex_wrap: FlexWrap::Wrap,
-                row_gap: Val::Px(THEME.ui_design.space_2),
-                column_gap: Val::Px(THEME.ui_design.space_2),
-                border: UiRect::all(Val::Px(1.5)),
-                border_radius: BorderRadius::all(Val::Px(THEME.ui_design.radius_sm)),
-                ..default()
-            },
-            BackgroundColor(UiPalette::CARD_DANGER),
-            BorderColor::all(UiPalette::BORDER_RED),
-        ))
-        .with_children(|ant_card| {
-            ant_card
-                .spawn(Node {
-                    flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(THEME.ui_design.space_1),
-                    ..default()
-                })
-                .with_children(|info| {
-                    let d = THEME.ui_design;
-                    spawn_label(
-                        info,
-                        match lang {
-                            AppLanguage::Ru => {
-                                format!("Испытание муравьёв (Пропуска: {ant_passes})")
-                            }
-                            AppLanguage::En => {
-                                format!("Ant Challenge (Passes: {ant_passes})")
-                            }
-                        },
-                        d.font_body,
-                        UiPalette::ACCENT_RED,
-                    );
-                    spawn_label(
-                        info,
-                        match lang {
-                            AppLanguage::Ru => format!(
-                                "Арена 65с | Треб.: {} пчёл | Награда: Амулет муравья и мёд",
-                                catalog.events.ant_challenge_required_bees
-                            ),
-                            AppLanguage::En => format!(
-                                "65s Arena | Req: {} Bees | Reward: Ant Amulet & Honey",
-                                catalog.events.ant_challenge_required_bees
-                            ),
-                        },
-                        d.font_xs,
-                        UiPalette::TEXT_MUTED,
-                    );
-                });
-            ant_card
-                .spawn(Node {
-                    flex_wrap: FlexWrap::Wrap,
-                    column_gap: Val::Px(6.0),
-                    row_gap: Val::Px(6.0),
-                    ..default()
-                })
-                .with_children(|btns| {
-                    spawn_action_button(
-                        btns,
-                        UiAction::ClaimFreeAntPass,
-                        if free_ant_cd > 0.0 {
+                        spawn_action_button(
+                            btns,
+                            UiAction::BuyAntPass(true),
                             match lang {
                                 AppLanguage::Ru => format!(
-                                    "Беспл. пропуск ({})",
-                                    format_cooldown_ui(free_ant_cd, lang)
+                                    "Купить ({} Б)",
+                                    format_num_ui(catalog.events.ant_pass_ticket_cost, lang)
                                 ),
                                 AppLanguage::En => format!(
-                                    "Free Pass ({})",
-                                    format_cooldown_ui(free_ant_cd, lang)
+                                    "Buy ({} T)",
+                                    format_num_ui(catalog.events.ant_pass_ticket_cost, lang)
                                 ),
-                            }
-                        } else {
-                            pick(lang, "Взять беспл. пропуск", "Claim Free Pass").to_string()
-                        },
-                        if free_ant_cd <= 0.0 {
-                            BtnVariant::Primary
-                        } else {
-                            BtnVariant::Disabled
-                        },
-                        11.0,
-                        8.0,
-                        5.0,
-                    );
-                    spawn_action_button(
-                        btns,
-                        UiAction::BuyAntPass(true),
-                        match lang {
-                            AppLanguage::Ru => format!(
-                                "Купить пропуск ({} бил.)",
-                                format_num_ui(catalog.events.ant_pass_ticket_cost, lang)
-                            ),
-                            AppLanguage::En => format!(
-                                "Buy Pass ({} T)",
-                                format_num_ui(catalog.events.ant_pass_ticket_cost, lang)
-                            ),
-                        },
-                        if save.tickets >= catalog.events.ant_pass_ticket_cost {
-                            BtnVariant::Info
-                        } else {
-                            BtnVariant::Disabled
-                        },
-                        11.0,
-                        8.0,
-                        5.0,
-                    );
-                    spawn_action_button(
-                        btns,
-                        UiAction::StartAntChallenge,
-                        pick(lang, "Начать испытание", "Start Ant Challenge"),
-                        if can_ant {
-                            BtnVariant::Danger
-                        } else {
-                            BtnVariant::Disabled
-                        },
-                        11.5,
-                        9.0,
-                        5.0,
-                    );
-                });
-        });
-    });
+                            },
+                            if save.tickets >= catalog.events.ant_pass_ticket_cost {
+                                BtnVariant::Info
+                            } else {
+                                BtnVariant::Disabled
+                            },
+                            10.5,
+                            8.0,
+                            4.0,
+                        );
+                        spawn_action_button(
+                            btns,
+                            UiAction::StartAntChallenge,
+                            pick(lang, "Начать", "Start"),
+                            if can_ant {
+                                BtnVariant::Danger
+                            } else {
+                                BtnVariant::Disabled
+                            },
+                            11.0,
+                            9.0,
+                            4.0,
+                        );
+                    });
+            });
+        },
+    );
 }
 
 // ---------------------------------------------------------------------------
@@ -1696,147 +1832,546 @@ pub fn spawn_ranks_tab(
     parent: &mut ChildSpawnerCommands,
     catalog: &GameCatalog,
     save: &GameSaveState,
+    ui: &UiState,
 ) {
     let lang = save.resolved_language();
+    let d = THEME.ui_design;
 
+    let badge_bonuses = get_badge_bonuses(catalog, Some(save));
+    let badge_views = get_badge_views(catalog, Some(save));
+
+    let total_tiers_possible = badge_views.len() * 5;
+    let total_tiers_claimed: usize = badge_views.iter().map(|bv| bv.claimed_tier as usize).sum();
+
+    // Верхняя панель управления BSS Badges: [x] Grid View + 107 / 125 Badges
+    parent
+        .spawn(Node {
+            width: Val::Percent(100.0),
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Center,
+            flex_wrap: FlexWrap::Wrap,
+            row_gap: Val::Px(4.0),
+            ..default()
+        })
+        .with_children(|hdr| {
+            spawn_bss_checkbox(
+                hdr,
+                UiAction::ToggleBadgesGridView,
+                ui.badges_grid_view,
+                pick(lang, "Сетка", "Grid View"),
+                Color::WHITE,
+            );
+            spawn_label_shadowed(
+                hdr,
+                format!(
+                    "{total_tiers_claimed} / {total_tiers_possible} {}",
+                    pick(lang, "Значков", "Badges")
+                ),
+                13.5,
+                Color::WHITE,
+            );
+        });
+
+    let mut general_badges = Vec::new();
+    let mut field_badges = Vec::new();
+    for bv in badge_views {
+        let en_bname = badge_name(catalog, bv.badge.id, AppLanguage::En).to_ascii_lowercase();
+        let is_field_badge = catalog.world.fields.iter().any(|f| {
+            let fname = field_short_name(catalog, f.id, AppLanguage::En).to_ascii_lowercase();
+            !fname.is_empty() && en_bname.contains(&fname)
+        });
+        if is_field_badge {
+            field_badges.push(bv);
+        } else {
+            general_badges.push(bv);
+        }
+    }
+
+    for (sec_title, is_fields_group, group_list) in [
+        (pick(lang, "Основные", "General"), false, general_badges),
+        (pick(lang, "Поля", "Fields"), true, field_badges),
+    ] {
+        if group_list.is_empty() {
+            continue;
+        }
+        let g_claimed: usize = group_list.iter().map(|bv| bv.claimed_tier as usize).sum();
+        let g_total = group_list.len() * 5;
+        spawn_bss_strip_header(parent, sec_title, format!("{g_claimed} / {g_total}"));
+
+        if ui.badges_grid_view {
+            parent
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    display: Display::Grid,
+                    grid_template_columns: vec![RepeatedGridTrack::flex(4, 1.0)],
+                    column_gap: Val::Px(8.0),
+                    row_gap: Val::Px(10.0),
+                    ..default()
+                })
+                .with_children(|grid| {
+                    for bv in group_list {
+                        let bcol = parse_theme_color_or(&bv.badge.color, UiPalette::ACCENT_GOLD);
+                        let bname = badge_name(catalog, bv.badge.id, lang);
+                        let (rank_label, rank_col) = bss_badge_rank_meta(bv.claimed_tier, lang);
+                        let target_val = bv
+                            .next_claimable_tier
+                            .or(bv.next_target_tier)
+                            .map(|t| t.target)
+                            .unwrap_or(bv.value.max(1.0));
+                        let visual = if is_fields_group {
+                            BssBadgeVisual::Field(bcol)
+                        } else {
+                            BssBadgeVisual::General(bcol)
+                        };
+
+                        let mut lines = Vec::new();
+                        if let Some(act) = bv.active_tier_def {
+                            lines.push((
+                                badge_tier_bonus_label(catalog, bv.badge.id, act.tier, lang),
+                                UiPalette::ACCENT_GREEN,
+                            ));
+                        }
+                        if bv.next_claimable_tier.is_none() && bv.next_target_tier.is_none() {
+                            lines.push((
+                                match lang {
+                                    AppLanguage::Ru => {
+                                        format!("Выполнено! (Всего: {})", format_num_ui(bv.value, lang))
+                                    }
+                                    AppLanguage::En => {
+                                        format!("Complete! (Total: {})", format_num_ui(bv.value, lang))
+                                    }
+                                },
+                                UiPalette::TEXT,
+                            ));
+                        } else {
+                            lines.push((
+                                format!(
+                                    "{} / {}",
+                                    format_num_ui(bv.value, lang),
+                                    format_num_ui(target_val, lang)
+                                ),
+                                UiPalette::TEXT,
+                            ));
+                        }
+                        if let Some(next_cl) = bv.next_claimable_tier {
+                            lines.push((
+                                match lang {
+                                    AppLanguage::Ru => format!(
+                                        "Нажмите, чтобы забрать Ур.{} (+{} Б)!",
+                                        next_cl.tier,
+                                        format_num_ui(next_cl.reward_tickets, lang)
+                                    ),
+                                    AppLanguage::En => format!(
+                                        "Click to Claim Tier {} (+{} T)!",
+                                        next_cl.tier,
+                                        format_num_ui(next_cl.reward_tickets, lang)
+                                    ),
+                                },
+                                UiPalette::ACCENT_GOLD,
+                            ));
+                        }
+
+                        grid.spawn((
+                            UiButton,
+                            Hovered::default(),
+                            ButtonBaseBg(Color::NONE),
+                            UiTransform::default(),
+                            UiAction::ClaimBadge(bv.badge.id),
+                            HudHoverTooltip {
+                                key: format!("badge_grid_{:?}_{}", bv.badge.id, bv.claimed_tier),
+                                title: format!("{bname} - {rank_label}"),
+                                title_color: rank_col,
+                                lines,
+                            },
+                            Node {
+                                width: Val::Percent(100.0),
+                                position_type: PositionType::Relative,
+                                align_items: AlignItems::Center,
+                                justify_content: JustifyContent::Center,
+                                padding: UiRect::all(Val::Px(2.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::NONE),
+                        ))
+                        .with_children(|cell| {
+                            spawn_bss_circle_badge(cell, 74.0, bv.claimed_tier, bcol, visual);
+                            if bv.next_claimable_tier.is_some() {
+                                cell.spawn((
+                                    Node {
+                                        position_type: PositionType::Absolute,
+                                        right: Val::Px(4.0),
+                                        top: Val::Px(2.0),
+                                        padding: UiRect::axes(Val::Px(5.0), Val::Px(1.0)),
+                                        border: UiRect::all(Val::Px(1.5)),
+                                        border_radius: BorderRadius::all(Val::Px(6.0)),
+                                        ..default()
+                                    },
+                                    BackgroundColor(UiPalette::BSS_PILL_GOLD),
+                                    BorderColor::all(Color::WHITE),
+                                ))
+                                .with_children(|dot| {
+                                    spawn_label(dot, "!", 10.0, UiPalette::BSS_BAR_TEXT);
+                                });
+                            }
+                        });
+                    }
+                });
+        } else {
+            parent
+                .spawn(Node {
+                    width: Val::Percent(100.0),
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|list| {
+                    for bv in group_list {
+                        let bcol = parse_theme_color_or(&bv.badge.color, UiPalette::ACCENT_GOLD);
+                        let bname = badge_name(catalog, bv.badge.id, lang);
+                        let (rank_label, rank_col) = bss_badge_rank_meta(bv.claimed_tier, lang);
+                        let target_val = bv
+                            .next_claimable_tier
+                            .or(bv.next_target_tier)
+                            .map(|t| t.target)
+                            .unwrap_or(bv.value.max(1.0));
+                        let ratio = if bv.next_claimable_tier.is_none() && bv.next_target_tier.is_none() {
+                            1.0
+                        } else {
+                            (bv.value / target_val.max(1.0)).clamp(0.0, 1.0) as f32
+                        };
+                        let visual = if is_fields_group {
+                            BssBadgeVisual::Field(bcol)
+                        } else {
+                            BssBadgeVisual::General(bcol)
+                        };
+                        let card_bg = if bv.claimed_tier >= 5 {
+                            UiPalette::BSS_CARD_ACTIVE
+                        } else if bv.claimed_tier == 4 {
+                            UiPalette::BSS_CARD_MASTER
+                        } else {
+                            UiPalette::BSS_CARD_BG
+                        };
+
+                        list.spawn((
+                            Hovered::default(),
+                            HudHoverTooltip {
+                                key: format!("badge_list_{:?}_{}", bv.badge.id, bv.claimed_tier),
+                                title: format!("{bname} - {rank_label}"),
+                                title_color: rank_col,
+                                lines: vec![
+                                    (
+                                        bv.active_tier_def
+                                            .map(|act| badge_tier_bonus_label(catalog, bv.badge.id, act.tier, lang))
+                                            .unwrap_or_else(|| pick(lang, "Бонус пока не открыт", "Bonus locked").to_string()),
+                                        UiPalette::ACCENT_GREEN,
+                                    ),
+                                    (
+                                        match lang {
+                                            AppLanguage::Ru => format!("Прогресс: {}", format_num_ui(bv.value, lang)),
+                                            AppLanguage::En => format!("Total: {}", format_num_ui(bv.value, lang)),
+                                        },
+                                        UiPalette::TEXT,
+                                    ),
+                                ],
+                            },
+                            Node {
+                                width: Val::Percent(100.0),
+                                padding: UiRect::all(Val::Px(8.0)),
+                                column_gap: Val::Px(10.0),
+                                align_items: AlignItems::Center,
+                                border: UiRect::all(Val::Px(1.5)),
+                                border_radius: BorderRadius::all(Val::Px(6.0)),
+                                ..default()
+                            },
+                            BackgroundColor(card_bg),
+                            BorderColor::all(UiPalette::BSS_CARD_BORDER),
+                        ))
+                        .with_children(|card| {
+                            spawn_bss_circle_badge(card, 62.0, bv.claimed_tier, bcol, visual);
+
+                            card.spawn(Node {
+                                flex_grow: 1.0,
+                                min_width: Val::Px(0.0),
+                                flex_direction: FlexDirection::Column,
+                                row_gap: Val::Px(4.0),
+                                ..default()
+                            })
+                            .with_children(|col| {
+                                col.spawn(Node {
+                                    width: Val::Percent(100.0),
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    align_items: AlignItems::Center,
+                                    flex_wrap: FlexWrap::Wrap,
+                                    row_gap: Val::Px(4.0),
+                                    column_gap: Val::Px(6.0),
+                                    ..default()
+                                })
+                                .with_children(|top| {
+                                    top.spawn(Node {
+                                        align_items: AlignItems::Center,
+                                        column_gap: Val::Px(6.0),
+                                        flex_wrap: FlexWrap::Wrap,
+                                        ..default()
+                                    })
+                                    .with_children(|left| {
+                                        spawn_label(left, bname, 14.5, UiPalette::BSS_TEXT_DARK);
+                                        spawn_bss_pill(left, rank_label, rank_col, UiPalette::BSS_BAR_TEXT, 11.0);
+                                    });
+                                    if let Some(next_cl) = bv.next_claimable_tier {
+                                        spawn_action_button(
+                                            top,
+                                            UiAction::ClaimBadge(bv.badge.id),
+                                            match lang {
+                                                AppLanguage::Ru => format!(
+                                                    "Забрать (+{} Б)",
+                                                    format_num_ui(next_cl.reward_tickets, lang)
+                                                ),
+                                                AppLanguage::En => format!(
+                                                    "Claim (+{} T)",
+                                                    format_num_ui(next_cl.reward_tickets, lang)
+                                                ),
+                                            },
+                                            BtnVariant::BssBuyGold,
+                                            10.5,
+                                            8.0,
+                                            3.0,
+                                        );
+                                    }
+                                });
+
+                                if let Some(act) = bv.active_tier_def {
+                                    spawn_label(
+                                        col,
+                                        format!(
+                                            "{}: {}",
+                                            pick(lang, "Бонус", "Badge Bonus"),
+                                            badge_tier_bonus_label(catalog, bv.badge.id, act.tier, lang)
+                                        ),
+                                        11.0,
+                                        UiPalette::BSS_TEXT_MUTED,
+                                    );
+                                } else {
+                                    spawn_label(
+                                        col,
+                                        pick(
+                                            lang,
+                                            "Бонус значка: достигните порога уровня 1",
+                                            "Badge Bonus: Reach Tier 1 target to unlock",
+                                        ),
+                                        11.0,
+                                        UiPalette::BSS_TEXT_MUTED,
+                                    );
+                                }
+
+                                // 5-шаговая шкала уровней значка (как на скриншоте BSS List View)
+                                col.spawn(Node {
+                                    width: Val::Percent(100.0),
+                                    column_gap: Val::Px(4.0),
+                                    flex_wrap: FlexWrap::Wrap,
+                                    ..default()
+                                })
+                                .with_children(|steps| {
+                                    for step_idx in 1u32..=5 {
+                                        let (bg, fg) = if bv.claimed_tier == step_idx {
+                                            (UiPalette::BSS_TIER_GRANDMASTER, UiPalette::BSS_BAR_TEXT)
+                                        } else if bv.claimed_tier > step_idx {
+                                            (Color::srgb_u8(0xCB, 0xD5, 0xE1), UiPalette::BSS_TEXT_DARK)
+                                        } else {
+                                            (Color::srgb_u8(0xE2, 0xE8, 0xF0), UiPalette::BSS_TEXT_MUTED)
+                                        };
+                                        spawn_bss_pill(steps, format!("T{step_idx}"), bg, fg, 10.0);
+                                    }
+                                });
+
+                                let prog_label = if bv.next_claimable_tier.is_none()
+                                    && bv.next_target_tier.is_none()
+                                {
+                                    match lang {
+                                        AppLanguage::Ru => format!(
+                                            "Выполнено! (Всего: {})",
+                                            format_num_ui(bv.value, lang)
+                                        ),
+                                        AppLanguage::En => format!(
+                                            "Complete! (Total: {})",
+                                            format_num_ui(bv.value, lang)
+                                        ),
+                                    }
+                                } else if let Some(nxt) = bv.next_claimable_tier.or(bv.next_target_tier) {
+                                    match lang {
+                                        AppLanguage::Ru => format!(
+                                            "{} / {} (+{} Б)",
+                                            format_num_ui(bv.value, lang),
+                                            format_num_ui(nxt.target, lang),
+                                            format_num_ui(nxt.reward_tickets, lang)
+                                        ),
+                                        AppLanguage::En => format!(
+                                            "{} / {} (+{} T)",
+                                            format_num_ui(bv.value, lang),
+                                            format_num_ui(nxt.target, lang),
+                                            format_num_ui(nxt.reward_tickets, lang)
+                                        ),
+                                    }
+                                } else {
+                                    format_num_ui(bv.value, lang)
+                                };
+                                spawn_bss_progress_bar(col, ratio, 21.0, prog_label, 11.0);
+                            });
+                        });
+                    }
+                });
+        }
+    }
+
+    // Сводный бонус всех значков
+    section_box(
+        parent,
+        &match lang {
+            AppLanguage::Ru => format!(
+                "Суммарный бонус значков ({} ур. | +{:.0}% Пыльца | +{:.0}% Вмест.)",
+                badge_bonuses.claimed_tiers_count,
+                badge_bonuses.pollen_bonus * 100.0,
+                badge_bonuses.capacity_bonus * 100.0
+            ),
+            AppLanguage::En => format!(
+                "Total Badge Bonuses ({} tiers | +{:.0}% Pollen | +{:.0}% Cap)",
+                badge_bonuses.claimed_tiers_count,
+                badge_bonuses.pollen_bonus * 100.0,
+                badge_bonuses.capacity_bonus * 100.0
+            ),
+        },
+        |_| {},
+    );
+
+    // Ранг мастерства и индекс коллекции
     if let Ok(mastery) = get_mastery_rank_summary(catalog, Some(save)) {
         let progress = get_collection_progress(catalog, Some(save));
         section_box(
             parent,
-            pick(
-                lang,
-                "Ранг мастерства и индекс коллекции",
-                "Mastery Rank & Collection Index",
-            ),
+            pick(lang, "Ранг мастерства и коллекция", "Mastery Rank & Collection"),
             |sec| {
-            let col = parse_theme_color_or(&mastery.rank.color, UiPalette::ACCENT_GOLD);
-            sec.spawn(Node {
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(10.0),
-                ..default()
-            })
-            .with_children(|hdr| {
-                spawn_rank_crest_icon(hdr, 28.0, col);
+                let col = bss_readable_accent(parse_theme_color_or(
+                    &mastery.rank.color,
+                    UiPalette::ACCENT_GOLD,
+                ));
+                sec.spawn(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(8.0),
+                    ..default()
+                })
+                .with_children(|hdr| {
+                    spawn_rank_crest_icon(hdr, 24.0, col);
+                    spawn_label(
+                        hdr,
+                        match lang {
+                            AppLanguage::Ru => format!(
+                                "Ранг {}: {} ({} очк.{})",
+                                mastery.rank.rank,
+                                mastery_rank_title(catalog, mastery.rank.rank, lang),
+                                format_num_ui(mastery.points, lang),
+                                mastery
+                                    .next_rank
+                                    .as_ref()
+                                    .map(|n| format!(" / {}", format_num_ui(n.required_points, lang)))
+                                    .unwrap_or_default()
+                            ),
+                            AppLanguage::En => format!(
+                                "Rank {}: {} ({} pts{})",
+                                mastery.rank.rank,
+                                mastery_rank_title(catalog, mastery.rank.rank, lang),
+                                format_num_ui(mastery.points, lang),
+                                mastery
+                                    .next_rank
+                                    .as_ref()
+                                    .map(|n| format!(" / {}", format_num_ui(n.required_points, lang)))
+                                    .unwrap_or_default()
+                            ),
+                        },
+                        13.0,
+                        col,
+                    );
+                });
+                spawn_bss_progress_bar(
+                    sec,
+                    mastery.progress_ratio as f32,
+                    20.0,
+                    format!("{:.0}%", mastery.progress_ratio * 100.0),
+                    11.0,
+                );
                 spawn_label(
-                    hdr,
+                    sec,
                     match lang {
                         AppLanguage::Ru => format!(
-                            "Ранг {}: {} ({} очк.{})",
-                            mastery.rank.rank,
-                            mastery_rank_title(catalog, mastery.rank.rank, lang),
-                            format_num_ui(mastery.points, lang),
-                            mastery
-                                .next_rank
-                                .as_ref()
-                                .map(|n| format!(
-                                    " / След.: {}",
-                                    format_num_ui(n.required_points, lang)
-                                ))
-                                .unwrap_or_default()
+                            "Бонусы: +{:.0}% Пыльца | +{:.0}% Вмест. | +{:.0}% Перераб. | +{:.0}% Атака",
+                            mastery.bonuses.pollen_bonus * 100.0,
+                            mastery.bonuses.capacity_bonus * 100.0,
+                            mastery.bonuses.convert_bonus * 100.0,
+                            mastery.bonuses.attack_bonus * 100.0
                         ),
                         AppLanguage::En => format!(
-                            "Rank {}: {} ({} pts{})",
-                            mastery.rank.rank,
-                            mastery_rank_title(catalog, mastery.rank.rank, lang),
-                            format_num_ui(mastery.points, lang),
-                            mastery
-                                .next_rank
-                                .as_ref()
-                                .map(|n| format!(
-                                    " / Next: {}",
-                                    format_num_ui(n.required_points, lang)
-                                ))
-                                .unwrap_or_default()
+                            "Bonuses: +{:.0}% Pollen | +{:.0}% Cap | +{:.0}% Conv | +{:.0}% Atk",
+                            mastery.bonuses.pollen_bonus * 100.0,
+                            mastery.bonuses.capacity_bonus * 100.0,
+                            mastery.bonuses.convert_bonus * 100.0,
+                            mastery.bonuses.attack_bonus * 100.0
                         ),
                     },
-                    13.5,
-                    col,
+                    11.0,
+                    bss_readable_accent(UiPalette::ACCENT_GREEN),
                 );
-            });
-            spawn_progress_bar(
-                sec,
-                mastery.progress_ratio as f32,
-                9.0,
-                col,
-                UiPalette::PANEL_HEADER,
-            );
-            spawn_label(
-                sec,
-                match lang {
-                    AppLanguage::Ru => format!(
-                        "Бонусы ранга: +{:.0}% Пыльца | +{:.0}% Вмест. | +{:.0}% Перераб. | +{:.0}% Атака",
-                        mastery.bonuses.pollen_bonus * 100.0,
-                        mastery.bonuses.capacity_bonus * 100.0,
-                        mastery.bonuses.convert_bonus * 100.0,
-                        mastery.bonuses.attack_bonus * 100.0
-                    ),
-                    AppLanguage::En => format!(
-                        "Mastery Bonuses: +{:.0}% Pollen | +{:.0}% Cap | +{:.0}% Conv | +{:.0}% Atk",
-                        mastery.bonuses.pollen_bonus * 100.0,
-                        mastery.bonuses.capacity_bonus * 100.0,
-                        mastery.bonuses.convert_bonus * 100.0,
-                        mastery.bonuses.attack_bonus * 100.0
-                    ),
-                },
-                11.5,
-                UiPalette::ACCENT_GREEN,
-            );
-            spawn_label(
-                sec,
-                match lang {
-                    AppLanguage::Ru => format!(
-                        "Коллекция ({:.0}%): Пчёлы {}/{} (Одар. {}) | Поля {}/{} | Снаряж. {}/{} | Амулеты {}/{} | Значки {}/{} | Стикеры {}/{}",
-                        progress.overall_percent,
-                        progress.unique_bees_owned,
-                        progress.total_bees_species,
-                        progress.unique_gifted_owned,
-                        progress.unlocked_fields_count,
-                        progress.total_fields_count,
-                        progress.unlocked_gear_count,
-                        progress.total_gear_count,
-                        progress.amulets_owned,
-                        progress.total_amulets,
-                        progress.claimed_badge_tiers,
-                        progress.total_badge_tiers,
-                        progress.stacked_stickers,
-                        progress.total_stickers
-                    ),
-                    AppLanguage::En => format!(
-                        "Collection ({:.0}%): Bees {}/{} (Gifted {}) | Fields {}/{} | Gear {}/{} | Amulets {}/{} | Badges {}/{} | Stickers {}/{}",
-                        progress.overall_percent,
-                        progress.unique_bees_owned,
-                        progress.total_bees_species,
-                        progress.unique_gifted_owned,
-                        progress.unlocked_fields_count,
-                        progress.total_fields_count,
-                        progress.unlocked_gear_count,
-                        progress.total_gear_count,
-                        progress.amulets_owned,
-                        progress.total_amulets,
-                        progress.claimed_badge_tiers,
-                        progress.total_badge_tiers,
-                        progress.stacked_stickers,
-                        progress.total_stickers
-                    ),
-                },
-                11.0,
-                UiPalette::TEXT_MUTED,
-            );
-        });
+                spawn_label(
+                    sec,
+                    match lang {
+                        AppLanguage::Ru => format!(
+                            "Коллекция ({:.0}%): Пчёлы {}/{} (Одар. {}) | Поля {}/{} | Снаряж. {}/{} | Амулеты {}/{} | Стикеры {}/{}",
+                            progress.overall_percent,
+                            progress.unique_bees_owned,
+                            progress.total_bees_species,
+                            progress.unique_gifted_owned,
+                            progress.unlocked_fields_count,
+                            progress.total_fields_count,
+                            progress.unlocked_gear_count,
+                            progress.total_gear_count,
+                            progress.amulets_owned,
+                            progress.total_amulets,
+                            progress.stacked_stickers,
+                            progress.total_stickers
+                        ),
+                        AppLanguage::En => format!(
+                            "Collection ({:.0}%): Bees {}/{} (Gifted {}) | Fields {}/{} | Gear {}/{} | Amulets {}/{} | Stickers {}/{}",
+                            progress.overall_percent,
+                            progress.unique_bees_owned,
+                            progress.total_bees_species,
+                            progress.unique_gifted_owned,
+                            progress.unlocked_fields_count,
+                            progress.total_fields_count,
+                            progress.unlocked_gear_count,
+                            progress.total_gear_count,
+                            progress.amulets_owned,
+                            progress.total_amulets,
+                            progress.stacked_stickers,
+                            progress.total_stickers
+                        ),
+                    },
+                    10.5,
+                    UiPalette::BSS_TEXT_MUTED,
+                );
+            },
+        );
     }
 
+    // Стек стикеров
     let stack = get_sticker_stack_bonuses(catalog, Some(save));
     section_box(
         parent,
         &match lang {
             AppLanguage::Ru => format!(
-                "Стек стикеров ({}/{}) | Свободных в сумке: {}",
+                "Стек стикеров ({}/{}) | В сумке: {}",
                 stack.stacked_count,
                 catalog.stickers.stickers.len(),
                 stack.total_owned_count
             ),
             AppLanguage::En => format!(
-                "Sticker Stack ({}/{}) | Owned Loose: {}",
+                "Sticker Stack ({}/{}) | Loose: {}",
                 stack.stacked_count,
                 catalog.stickers.stickers.len(),
                 stack.total_owned_count
@@ -1847,141 +2382,129 @@ pub fn spawn_ranks_tab(
                 sec,
                 match lang {
                     AppLanguage::Ru => format!(
-                        "Бонусы стека: +{:.0}% Пыльца | +{:.0}% Вмест. | +{:.0}% Перераб. | +{:.0}% Атака",
+                        "Бонусы: +{:.0}% Пыльца | +{:.0}% Вмест. | +{:.0}% Перераб. | +{:.0}% Атака",
                         stack.pollen_bonus * 100.0,
                         stack.capacity_bonus * 100.0,
                         stack.convert_bonus * 100.0,
                         stack.attack_bonus * 100.0
                     ),
                     AppLanguage::En => format!(
-                        "Stack Bonuses: +{:.0}% Pollen | +{:.0}% Cap | +{:.0}% Convert | +{:.0}% Atk",
+                        "Stack: +{:.0}% Pollen | +{:.0}% Cap | +{:.0}% Conv | +{:.0}% Atk",
                         stack.pollen_bonus * 100.0,
                         stack.capacity_bonus * 100.0,
                         stack.convert_bonus * 100.0,
                         stack.attack_bonus * 100.0
                     ),
                 },
-                12.0,
-                UiPalette::ACCENT_GREEN,
+                11.0,
+                bss_readable_accent(UiPalette::ACCENT_GREEN),
             );
             for st in &catalog.stickers.stickers {
                 let owned = get_sticker_count(Some(save), st.id);
                 let stacked = is_sticker_stacked(Some(save), st.id);
                 let cost = get_sticker_def_ticket_price(catalog, st);
+                let st_accent = parse_theme_color_or(&st.accent_color, UiPalette::ACCENT_GOLD);
+                let st_text_col = bss_readable_accent(st_accent);
+
                 sec.spawn((
                     Node {
                         width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(8.0)),
+                        padding: UiRect::all(Val::Px(7.0)),
                         justify_content: JustifyContent::SpaceBetween,
                         align_items: AlignItems::Center,
                         flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(6.0),
+                        row_gap: Val::Px(5.0),
                         border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                        border_radius: BorderRadius::all(Val::Px(6.0)),
                         ..default()
                     },
                     BackgroundColor(if stacked {
-                        UiPalette::CARD_SUCCESS
+                        UiPalette::BSS_CARD_ACTIVE
                     } else {
-                        UiPalette::PANEL_SUBTLE
+                        UiPalette::BSS_CARD_SUBTLE
                     }),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
+                    BorderColor::all(UiPalette::BSS_CARD_BORDER),
                 ))
                 .with_children(|row| {
-                    let st_accent = parse_theme_color_or(&st.accent_color, UiPalette::ACCENT_GOLD);
                     row.spawn(Node {
-                        column_gap: Val::Px(10.0),
+                        column_gap: Val::Px(8.0),
                         align_items: AlignItems::Center,
-                        max_width: Val::Px(460.0),
+                        flex_grow: 1.0,
+                        flex_shrink: 1.0,
+                        min_width: Val::Px(0.0),
                         ..default()
                     })
                     .with_children(|left| {
-                        spawn_sticker_icon(left, 34.0, st.id, st_accent);
+                        spawn_sticker_icon(left, 32.0, st.id, st_accent);
                         left.spawn(Node {
                             flex_direction: FlexDirection::Column,
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
                             row_gap: Val::Px(2.0),
-                            max_width: Val::Px(400.0),
                             ..default()
                         })
                         .with_children(|info| {
-                            let d = THEME.ui_design;
                             spawn_label(
                                 info,
-                                match lang {
-                                    AppLanguage::Ru => format!(
-                                        "{} [{}] (В наличии: {owned})",
-                                        sticker_name(catalog, st.id, lang),
-                                        sticker_rarity_label(st.rarity, lang)
-                                    ),
-                                    AppLanguage::En => format!(
-                                        "{} [{}] (Owned: {owned})",
-                                        sticker_name(catalog, st.id, lang),
-                                        sticker_rarity_label(st.rarity, lang)
-                                    ),
-                                },
-                                d.font_body,
-                                st_accent,
+                                format!(
+                                    "{} [{}] ({owned})",
+                                    sticker_name(catalog, st.id, lang),
+                                    sticker_rarity_label(st.rarity, lang)
+                                ),
+                                12.0,
+                                st_text_col,
                             );
                             spawn_label(
                                 info,
-                                match lang {
-                                    AppLanguage::Ru => format!(
-                                        "Стек: {} | Источник: {}",
-                                        sticker_stack_bonus_label(catalog, st.id, lang),
-                                        sticker_source_hint(catalog, st.id, lang)
-                                    ),
-                                    AppLanguage::En => format!(
-                                        "Stack: {} | Source: {}",
-                                        sticker_stack_bonus_label(catalog, st.id, lang),
-                                        sticker_source_hint(catalog, st.id, lang)
-                                    ),
-                                },
+                                format!(
+                                    "{} | {}",
+                                    sticker_stack_bonus_label(catalog, st.id, lang),
+                                    sticker_source_hint(catalog, st.id, lang)
+                                ),
                                 d.font_xs,
-                                UiPalette::TEXT_MUTED,
+                                UiPalette::BSS_TEXT_MUTED,
                             );
                         });
                     });
                     row.spawn(Node {
-                        column_gap: Val::Px(THEME.ui_design.space_2),
+                        column_gap: Val::Px(5.0),
                         ..default()
                     })
                     .with_children(|btns| {
-                        let d = THEME.ui_design;
                         if stacked {
-                            spawn_badge(
+                            spawn_bss_pill(
                                 btns,
                                 pick(lang, "В СТЕКЕ", "STACKED"),
-                                UiPalette::CARD_SUCCESS,
-                                UiPalette::BORDER_GREEN,
-                                UiPalette::ACCENT_GREEN,
-                                d.font_xs,
+                                UiPalette::BSS_TIER_GRANDMASTER,
+                                UiPalette::BSS_BAR_TEXT,
+                                10.5,
                             );
                         } else if owned > 0 {
                             spawn_action_button(
                                 btns,
                                 UiAction::StackSticker(st.id),
-                                pick(lang, "Добавить в стек", "Add to Stack"),
+                                pick(lang, "В стек", "Stack"),
                                 BtnVariant::Primary,
-                                d.font_sm,
-                                10.0,
-                                6.0,
+                                10.5,
+                                8.0,
+                                4.0,
                             );
                         }
                         spawn_action_button(
                             btns,
                             UiAction::BuySticker(st.id),
                             match lang {
-                                AppLanguage::Ru => format!("Купить {} б.", format_num_ui(cost, lang)),
-                                AppLanguage::En => format!("Buy {} T", format_num_ui(cost, lang)),
+                                AppLanguage::Ru => format!("{} Б", format_num_ui(cost, lang)),
+                                AppLanguage::En => format!("{} T", format_num_ui(cost, lang)),
                             },
                             if save.tickets >= cost {
-                                BtnVariant::Buy
+                                BtnVariant::BssBuyGold
                             } else {
                                 BtnVariant::Disabled
                             },
-                            d.font_sm,
-                            10.0,
-                            6.0,
+                            10.5,
+                            8.0,
+                            4.0,
                         );
                     });
                 });
@@ -1989,221 +2512,103 @@ pub fn spawn_ranks_tab(
         },
     );
 
+    // Мета-вехи
     if let Ok(milestones) = get_meta_milestone_views(catalog, Some(save)) {
         section_box(
             parent,
-            pick(
-                lang,
-                "Вехи мета-прогресса (15)",
-                "Meta Progression Milestones (15)",
-            ),
+            pick(lang, "Вехи мета-прогресса (15)", "Meta Milestones (15)"),
             |sec| {
-            let d = THEME.ui_design;
-            for v in milestones {
-                sec.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(d.space_2)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(d.space_1),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
-                        ..default()
-                    },
-                    BackgroundColor(if v.claimed {
-                        UiPalette::CARD_SUCCESS
-                    } else {
-                        UiPalette::PANEL_SUBTLE
-                    }),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
-                ))
-                .with_children(|card| {
-                    card.spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(d.space_1),
-                        ..default()
-                    })
-                    .with_children(|top| {
-                        spawn_label(
-                            top,
-                            match lang {
-                                AppLanguage::Ru => format!(
-                                    "{} ({}/{}) +{} очк., +{} б.",
-                                    meta_milestone_title(catalog, v.def.id, lang),
-                                    format_num_ui(v.value, lang),
-                                    format_num_ui(v.def.target, lang),
-                                    format_num_ui(v.def.mastery_points, lang),
-                                    format_num_ui(v.def.reward_tickets, lang)
-                                ),
-                                AppLanguage::En => format!(
-                                    "{} ({}/{}) +{} pts, +{} T",
-                                    meta_milestone_title(catalog, v.def.id, lang),
-                                    format_num_ui(v.value, lang),
-                                    format_num_ui(v.def.target, lang),
-                                    format_num_ui(v.def.mastery_points, lang),
-                                    format_num_ui(v.def.reward_tickets, lang)
-                                ),
-                            },
-                            d.font_sm,
-                            parse_theme_color_or(&v.def.color, UiPalette::ACCENT_GOLD),
-                        );
-                        if v.claimed {
-                            spawn_badge(
-                                top,
-                                pick(lang, "ПОЛУЧЕНО", "CLAIMED"),
-                                UiPalette::CARD_SUCCESS,
-                                UiPalette::BORDER_GREEN,
-                                UiPalette::ACCENT_GREEN,
-                                d.font_xs,
-                            );
-                        } else if v.reached {
-                            spawn_action_button(
-                                top,
-                                UiAction::ClaimMetaMilestone(v.def.id),
-                                pick(lang, "Забрать", "Claim"),
-                                BtnVariant::Buy,
-                                d.font_xs,
-                                10.0,
-                                5.0,
-                            );
-                        }
-                    });
-                    spawn_label(
-                        card,
-                        meta_milestone_description(catalog, v.def.id, lang),
-                        d.font_xs,
-                        UiPalette::TEXT_MUTED,
-                    );
-                    spawn_progress_bar(
-                        card,
-                        v.ratio as f32,
-                        6.0,
+                for v in milestones {
+                    let mcol = bss_readable_accent(parse_theme_color_or(
+                        &v.def.color,
                         UiPalette::ACCENT_GOLD,
-                        UiPalette::PANEL_HEADER,
-                    );
-                });
-            }
-        });
-    }
-
-    let badge_bonuses = get_badge_bonuses(catalog, Some(save));
-    let badge_views = get_badge_views(catalog, Some(save));
-    section_box(
-        parent,
-        &match lang {
-            AppLanguage::Ru => format!(
-                "Значки ({} получ. уровней | +{:.0}% Пыльца | +{:.0}% Вмест.)",
-                badge_bonuses.claimed_tiers_count,
-                badge_bonuses.pollen_bonus * 100.0,
-                badge_bonuses.capacity_bonus * 100.0
-            ),
-            AppLanguage::En => format!(
-                "Badges ({} claimed tiers | +{:.0}% Pollen | +{:.0}% Cap)",
-                badge_bonuses.claimed_tiers_count,
-                badge_bonuses.pollen_bonus * 100.0,
-                badge_bonuses.capacity_bonus * 100.0
-            ),
-        },
-        |sec| {
-            let d = THEME.ui_design;
-            for bv in badge_views {
-                let bcol = parse_theme_color_or(&bv.badge.color, UiPalette::ACCENT_GOLD);
-                let target_val = bv
-                    .next_claimable_tier
-                    .or(bv.next_target_tier)
-                    .map(|t| t.target)
-                    .unwrap_or(1.0);
-                let ratio = (bv.value / target_val.max(1.0)).clamp(0.0, 1.0) as f32;
-                sec.spawn((
-                    Node {
-                        width: Val::Percent(100.0),
-                        padding: UiRect::all(Val::Px(d.space_2)),
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(d.space_1),
-                        border: UiRect::all(Val::Px(1.5)),
-                        border_radius: BorderRadius::all(Val::Px(d.radius_sm)),
-                        ..default()
-                    },
-                    BackgroundColor(UiPalette::PANEL_SUBTLE),
-                    BorderColor::all(UiPalette::BORDER_WOOD),
-                ))
-                .with_children(|card| {
-                    card.spawn(Node {
-                        width: Val::Percent(100.0),
-                        justify_content: JustifyContent::SpaceBetween,
-                        align_items: AlignItems::Center,
-                        flex_wrap: FlexWrap::Wrap,
-                        row_gap: Val::Px(d.space_1),
-                        ..default()
-                    })
-                    .with_children(|top| {
-                        top.spawn(Node {
+                    ));
+                    sec.spawn((
+                        Node {
+                            width: Val::Percent(100.0),
+                            padding: UiRect::all(Val::Px(7.0)),
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(4.0),
+                            border: UiRect::all(Val::Px(1.5)),
+                            border_radius: BorderRadius::all(Val::Px(6.0)),
+                            ..default()
+                        },
+                        BackgroundColor(if v.claimed {
+                            UiPalette::BSS_CARD_ACTIVE
+                        } else {
+                            UiPalette::BSS_CARD_SUBTLE
+                        }),
+                        BorderColor::all(UiPalette::BSS_CARD_BORDER),
+                    ))
+                    .with_children(|card| {
+                        card.spawn(Node {
+                            width: Val::Percent(100.0),
+                            justify_content: JustifyContent::SpaceBetween,
                             align_items: AlignItems::Center,
-                            column_gap: Val::Px(8.0),
+                            flex_wrap: FlexWrap::Wrap,
+                            row_gap: Val::Px(4.0),
                             ..default()
                         })
-                        .with_children(|title_row| {
-                            spawn_rank_crest_icon(title_row, 20.0, bcol);
+                        .with_children(|top| {
                             spawn_label(
-                                title_row,
+                                top,
                                 match lang {
                                     AppLanguage::Ru => format!(
-                                        "{} (Ур. {}/5 | {} / {})",
-                                        badge_name(catalog, bv.badge.id, lang),
-                                        bv.claimed_tier,
-                                        format_num_ui(bv.value, lang),
-                                        format_num_ui(target_val, lang),
+                                        "{} (+{} очк., +{} Б)",
+                                        meta_milestone_title(catalog, v.def.id, lang),
+                                        format_num_ui(v.def.mastery_points, lang),
+                                        format_num_ui(v.def.reward_tickets, lang)
                                     ),
                                     AppLanguage::En => format!(
-                                        "{} (Tier {}/5 | {} / {})",
-                                        badge_name(catalog, bv.badge.id, lang),
-                                        bv.claimed_tier,
-                                        format_num_ui(bv.value, lang),
-                                        format_num_ui(target_val, lang),
+                                        "{} (+{} pts, +{} T)",
+                                        meta_milestone_title(catalog, v.def.id, lang),
+                                        format_num_ui(v.def.mastery_points, lang),
+                                        format_num_ui(v.def.reward_tickets, lang)
                                     ),
                                 },
-                                d.font_sm,
-                                bcol,
+                                12.0,
+                                mcol,
                             );
+                            if v.claimed {
+                                spawn_bss_pill(
+                                    top,
+                                    pick(lang, "ПОЛУЧЕНО", "CLAIMED"),
+                                    UiPalette::BSS_TIER_GRANDMASTER,
+                                    UiPalette::BSS_BAR_TEXT,
+                                    10.0,
+                                );
+                            } else if v.reached {
+                                spawn_action_button(
+                                    top,
+                                    UiAction::ClaimMetaMilestone(v.def.id),
+                                    pick(lang, "Забрать", "Claim"),
+                                    BtnVariant::BssBuyGold,
+                                    10.5,
+                                    8.0,
+                                    4.0,
+                                );
+                            }
                         });
-                        if let Some(next_cl) = bv.next_claimable_tier {
-                            spawn_action_button(
-                                top,
-                                UiAction::ClaimBadge(bv.badge.id),
-                                match lang {
-                                    AppLanguage::Ru => format!(
-                                        "Забрать ур. {} (+{} б.)",
-                                        next_cl.tier,
-                                        format_num_ui(next_cl.reward_tickets, lang)
-                                    ),
-                                    AppLanguage::En => format!(
-                                        "Claim Tier {} (+{} T)",
-                                        next_cl.tier,
-                                        format_num_ui(next_cl.reward_tickets, lang)
-                                    ),
-                                },
-                                BtnVariant::Buy,
-                                d.font_xs,
-                                10.0,
-                                5.0,
-                            );
-                        } else if let Some(act) = bv.active_tier_def {
-                            spawn_badge(
-                                top,
-                                badge_tier_bonus_label(catalog, bv.badge.id, act.tier, lang),
-                                UiPalette::CARD_SUCCESS,
-                                UiPalette::BORDER_GREEN,
-                                UiPalette::ACCENT_GREEN,
-                                d.font_xs,
-                            );
-                        }
+                        spawn_label(
+                            card,
+                            meta_milestone_description(catalog, v.def.id, lang),
+                            d.font_xs,
+                            UiPalette::BSS_TEXT_MUTED,
+                        );
+                        spawn_bss_progress_bar(
+                            card,
+                            v.ratio as f32,
+                            19.0,
+                            format!(
+                                "{} / {}",
+                                format_num_ui(v.value, lang),
+                                format_num_ui(v.def.target, lang)
+                            ),
+                            10.5,
+                        );
                     });
-                    spawn_progress_bar(card, ratio, 6.0, bcol, UiPalette::PANEL_HEADER);
-                });
-            }
-        },
-    );
+                }
+            },
+        );
+    }
 }
